@@ -1,9 +1,11 @@
+ref: recursive
+def: Recurse
+recurse: # required
+  # recursive case
+  ref: recursive
 def: recursive
 # any of
 [ # base case
   <integer> # 64 bit signed integer
-, # Recurse
-  recurse: # required
-    # recursive case
-    ref: recursive
+, ref: Recurse
 ]

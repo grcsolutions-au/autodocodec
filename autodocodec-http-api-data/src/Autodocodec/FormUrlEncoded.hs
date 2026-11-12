@@ -37,6 +37,9 @@ import Data.Maybe
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Lazy as TL
+import qualified Data.Text.Lazy.Builder as TLB
+import Data.Text.Lazy.Builder.Int (decimal)
 import Data.Vector (Vector)
 import qualified Data.Vector as V
 import Web.FormUrlEncoded
@@ -50,21 +53,21 @@ toFormVia = flip go
     go :: a -> ObjectCodec a void -> Form
     go a = \case
       BimapCodec _ to c -> go (to a) c
-      EitherCodec _ c1 c2 -> case coerce a of
+      EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> go a1 c1
         Right a2 -> go a2 c2
-      DiscriminatedUnionCodec discriminator encoding _ ->
+      DiscriminatedUnionCodec (KeyName discriminator) encoding _ ->
         let (discriminatorValue, c) = encoding a
          in unionForm
               (singletonForm discriminator [discriminatorValue])
               (go a c)
-      RequiredKeyCodec key vc _ -> singletonForm key (goValue (coerce a) vc)
-      OptionalKeyCodec key vc _ ->
+      RequiredKeyCodec (KeyName key) vc _ -> singletonForm key (goValue (coerce a) vc)
+      OptionalKeyCodec (KeyName key) vc _ ->
         singletonForm key $ do
           a' <- maybeToList $ coerce a
           goValue a' vc
-      OptionalKeyWithDefaultCodec key vc _ _ -> singletonForm key (goValue a vc)
-      OptionalKeyWithOmittedDefaultCodec key vc defaultValue _ ->
+      OptionalKeyWithDefaultCodec (KeyName key) vc _ _ -> singletonForm key (goValue a vc)
+      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ ->
         if coerce a == defaultValue
           then emptyForm
           else singletonForm key (goValue (coerce a) vc)
@@ -74,33 +77,41 @@ toFormVia = flip go
     goValue :: a -> ValueCodec a void -> [Text]
     goValue a = \case
       BimapCodec _ to vc -> goValue (to a) vc
-      EitherCodec _ c1 c2 -> case coerce a of
+      EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> goValue a1 c1
         Right a2 -> goValue a2 c2
-      CommentCodec _ vc -> goValue a vc
-      ArrayOfCodec _ (vc :: ValueCodec input output) -> map (`goSingleValue` vc) (toList (coerce a :: Vector input))
+      ArrayOfCodec _ _ _ (vc :: ValueCodec input output) -> map (`goSingleValue` vc) (toList (coerce a :: Vector input))
       vc -> [goSingleValue a vc]
 
     goSingleValue :: a -> ValueCodec a void -> Text
     goSingleValue a = \case
       BimapCodec _ to vc -> goSingleValue (to a) vc
-      EitherCodec _ c1 c2 -> case coerce a of
+      EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> goSingleValue a1 c1
         Right a2 -> goSingleValue a2 c2
-      CommentCodec _ vc -> goSingleValue a vc
-      NullCodec -> "null"
+      NullCodec _ _ -> "null"
       -- Lower case, to match @toUrlPiece \@Bool@ and the HTML form convention,
       -- so that the value survives http-api-data's own parser.
-      BoolCodec _ ->
+      BoolCodec _ _ ->
         case coerce a of
           True -> "true"
           False -> "false"
-      StringCodec _ _ -> coerce a
+      StringCodec _ _ st -> stringTypeToText st (coerce a)
+      NumberCodec _ _ t -> numberValueText t (coerce a)
       vc ->
         let value = toJSONVia vc a
          in case value of
               JSON.String t -> t
               _ -> TE.decodeUtf8 (LB.toStrict (JSON.encode value))
+
+    -- A number as 'numberTypeToEncoding' writes it.  A value that isn't
+    -- finite is its name, without the quotes of a JSON string.
+    numberValueText :: NumberType n -> n -> Text
+    numberValueText t n = case t of
+      NumberTypeIsScientific (ScientificTypeIntegral it _) _ -> withIntegralType it (TL.toStrict (TLB.toLazyText (decimal n)))
+      NumberTypeIsScientific (ScientificTypeScientific _) _ -> canonicalNumberText n
+      NumberTypeIEEE754 ft _ _ ->
+        withFloatingType ft $ either nonFiniteText canonicalNumberText (floatToScientific n)
 
 emptyForm :: Form
 emptyForm = Form HashMap.empty
@@ -186,7 +197,7 @@ fromFormViaWith FormDecodeSettings {..} = flip go
     go :: Form -> ObjectCodec void a -> Either String a
     go form = \case
       BimapCodec from _ c -> go form c >>= from
-      EitherCodec u c1 c2 -> coerce $ case u of
+      EitherCodec _ u c1 c2 -> coerce $ case u of
         PossiblyJointUnion ->
           case go form c1 of
             Right l -> pure (Left l)
@@ -205,19 +216,19 @@ fromFormViaWith FormDecodeSettings {..} = flip go
                     unwords ["Left:  ", lErr],
                     unwords ["Right: ", rErr]
                   ]
-      DiscriminatedUnionCodec discriminator _ m -> do
+      DiscriminatedUnionCodec (KeyName discriminator) _ m -> do
         discriminatorValue <- first Text.unpack $ lookupUnique discriminator form
         case HashMap.lookup discriminatorValue m of
           Nothing -> Left $ unwords ["Unexpected discriminator value:", show discriminatorValue]
           Just (_, c) -> go form c
-      RequiredKeyCodec key vc _ -> inKey key $ coerce $ goValue (lookupAll key form) vc
-      OptionalKeyCodec key vc _ -> inKey key $ coerce $ case lookupOptional key form of
+      RequiredKeyCodec (KeyName key) vc _ -> inKey key $ coerce $ goValue (lookupAll key form) vc
+      OptionalKeyCodec (KeyName key) vc _ -> inKey key $ coerce $ case lookupOptional key form of
         [] -> pure Nothing
         values -> Just <$> goValue values vc
-      OptionalKeyWithDefaultCodec key vc defaultValue _ -> inKey key $ coerce $ case lookupOptional key form of
+      OptionalKeyWithDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ coerce $ case lookupOptional key form of
         [] -> pure defaultValue
         values -> goValue values vc
-      OptionalKeyWithOmittedDefaultCodec key vc defaultValue _ -> inKey key $ coerce $ case lookupOptional key form of
+      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ coerce $ case lookupOptional key form of
         [] -> pure defaultValue
         values -> goValue values vc
       PureCodec v -> pure v
@@ -226,7 +237,7 @@ fromFormViaWith FormDecodeSettings {..} = flip go
     goValue :: [Text] -> ValueCodec void a -> Either String a
     goValue ts = \case
       BimapCodec from _ c -> goValue ts c >>= from
-      EitherCodec u c1 c2 -> coerce $ case u of
+      EitherCodec _ u c1 c2 -> coerce $ case u of
         PossiblyJointUnion ->
           case goValue ts c1 of
             Right l -> pure (Left l)
@@ -246,8 +257,7 @@ fromFormViaWith FormDecodeSettings {..} = flip go
                     unwords ["Right: ", rErr]
                   ]
       ReferenceCodec _ vc -> goValue ts vc
-      CommentCodec _ c -> goValue ts c
-      ArrayOfCodec _ vc -> coerce $ V.fromList <$> mapM (`goSingleValue` vc) (toList ts)
+      ArrayOfCodec _ _ _ vc -> coerce $ V.fromList <$> mapM (`goSingleValue` vc) (toList ts)
       vc -> case ts of
         [t] -> goSingleValue t vc
         [] -> Left "expected exactly one value, found none."
@@ -256,7 +266,7 @@ fromFormViaWith FormDecodeSettings {..} = flip go
     goSingleValue :: Text -> ValueCodec void a -> Either String a
     goSingleValue t = \case
       BimapCodec from _ c -> goSingleValue t c >>= from
-      EitherCodec u c1 c2 -> coerce $ case u of
+      EitherCodec _ u c1 c2 -> coerce $ case u of
         PossiblyJointUnion ->
           case goSingleValue t c1 of
             Right l -> pure (Left l)
@@ -275,18 +285,17 @@ fromFormViaWith FormDecodeSettings {..} = flip go
                     unwords ["Left:  ", lErr],
                     unwords ["Right: ", rErr]
                   ]
-      CommentCodec _ c -> goSingleValue t c
       ReferenceCodec _ vc -> goSingleValue t vc
-      NullCodec -> coerce $ case t of
+      NullCodec _ _ -> coerce $ case t of
         "null" -> Right ()
         _ -> Left $ unwords ["not 'null':", show t]
-      BoolCodec _ -> coerce $ case t of
+      BoolCodec _ _ -> coerce $ case t of
         "false" -> Right False
         "False" -> Right False
         "true" -> Right True
         "True" -> Right True
         _ -> Left $ unwords ["Unknown bool:", show t]
-      StringCodec _ _ -> Right (coerce t)
+      StringCodec _ _ st -> coerce <$> (checkStringBounds (stringTypeBounds st) t >>= stringTypeFromText st)
       vc -> case JSON.parseEither (parseJSONVia vc) (JSON.String t) of
         Right a -> Right a
         Left _ -> do

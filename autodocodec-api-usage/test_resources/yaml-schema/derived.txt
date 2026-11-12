@@ -1,4 +1,5 @@
-# Example
+[36mref: Example[m
+[36mdef: Example[m
 [37mtext[m: # [31mrequired[m
   # a text
   [33m<string>[m

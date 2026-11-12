@@ -1,7 +1,11 @@
+ref: Expression
 def: Expression
-# Expression
 # one of
-[ left: # required
+[ value: # required
+    <integer> # 64 bit signed integer
+  type: # required
+    literal
+, left: # required
     ref: Expression
   right: # required
     ref: Expression
@@ -13,8 +17,4 @@ def: Expression
     ref: Expression
   type: # required
     sum
-, value: # required
-    <integer> # 64 bit signed integer
-  type: # required
-    literal
 ]

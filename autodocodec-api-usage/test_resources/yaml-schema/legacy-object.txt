@@ -1,4 +1,5 @@
-# LegacyObject
+[36mref: LegacyObject[m
+[36mdef: LegacyObject[m
 # [32many of[m
 [ [37m1[m: # [31mrequired[m
     # text 1

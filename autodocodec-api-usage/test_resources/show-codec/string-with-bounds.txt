@@ -3,7 +3,6 @@ BimapCodec
   _
   (StringCodec
      Nothing
-     StringBounds
-       { stringBoundsMinLength = Just 2
-       , stringBoundsMaxLength = Just 10
-       })
+     (StringTypePlain
+        PlainStringTypeText
+        Bounds { boundsLower = Just 2 , boundsUpper = Just 10 }))

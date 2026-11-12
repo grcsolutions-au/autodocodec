@@ -3,41 +3,42 @@ BimapCodec
   _
   (EitherCodec
      PossiblyJointUnion
-     (ObjectOfCodec
-        (Just "Valar")
-        (ApCodec
-           (BimapCodec
-              _
-              _
-              (RequiredKeyCodec
-                 "domain"
-                 (Just "Domain which the Valar rules over")
-                 (StringCodec
-                    Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      })))
-           (BimapCodec
-              _
-              _
-              (RequiredKeyCodec
-                 "name"
-                 (Just "Name of the Valar")
-                 (StringCodec
-                    Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      })))))
-     (ObjectOfCodec
-        (Just "Maiar")
-        (RequiredKeyCodec
-           "name"
-           (Just "Name of the Maiar")
-           (StringCodec
-              Nothing
-              StringBounds
-                { stringBoundsMinLength = Nothing
-                , stringBoundsMaxLength = Nothing
-                }))))
+     (ReferenceCodec
+        "Valar"
+        (ObjectOfCodec
+           (Just "Valar")
+           (ApCodec
+              (BimapCodec
+                 _
+                 _
+                 (RequiredKeyCodec
+                    "domain"
+                    (Docs [ "Domain which the Valar rules over" ] Nothing Nothing)
+                    (StringCodec
+                       Nothing
+                       (StringTypePlain
+                          PlainStringTypeText
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+              (BimapCodec
+                 _
+                 _
+                 (RequiredKeyCodec
+                    "name"
+                    (Docs [ "Name of the Valar" ] Nothing Nothing)
+                    (StringCodec
+                       Nothing
+                       (StringTypePlain
+                          PlainStringTypeText
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
+     (ReferenceCodec
+        "Maiar"
+        (ObjectOfCodec
+           (Just "Maiar")
+           (RequiredKeyCodec
+              "name"
+              (Docs [ "Name of the Maiar" ] Nothing Nothing)
+              (StringCodec
+                 Nothing
+                 (StringTypePlain
+                    PlainStringTypeText
+                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))

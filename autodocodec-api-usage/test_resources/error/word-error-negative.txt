@@ -1,1 +1,1 @@
-Error in $: Number -3 is smaller than the lower bound 0
+Error in $: parsing Word failed, value is either floating or will cause over or underflow -3.0

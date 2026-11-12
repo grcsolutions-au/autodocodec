@@ -21,6 +21,9 @@ import qualified Data.HashMap.Strict as HashMap
 import Data.Maybe
 import Data.Text (Text)
 import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Lazy as TL
+import qualified Data.Text.Lazy.Builder as TLB
+import Data.Text.Lazy.Builder.Int (decimal)
 import Data.Vector (Vector)
 import qualified Data.Vector as V
 import Servant.Multipart as Servant
@@ -35,10 +38,10 @@ toMultipartVia = flip go
     go :: a -> ObjectCodec a void -> MultipartData tag
     go a = \case
       BimapCodec _ to c -> go (to a) c
-      EitherCodec _ c1 c2 -> case coerce a of
+      EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> go a1 c1
         Right a2 -> go a2 c2
-      DiscriminatedUnionCodec discriminator encoding _ ->
+      DiscriminatedUnionCodec (KeyName discriminator) encoding _ ->
         let (discriminatorValue, c) = encoding a
          in mappendMultipartData
               ( MultipartData
@@ -47,12 +50,12 @@ toMultipartVia = flip go
                   }
               )
               (go a c)
-      RequiredKeyCodec key vc _ ->
+      RequiredKeyCodec (KeyName key) vc _ ->
         MultipartData
           { inputs = map (Input key) (goValue (coerce a) vc),
             files = []
           }
-      OptionalKeyCodec key vc _ ->
+      OptionalKeyCodec (KeyName key) vc _ ->
         MultipartData
           { inputs = do
               a' <- maybeToList $ coerce a
@@ -60,12 +63,12 @@ toMultipartVia = flip go
               pure $ Input key v,
             files = []
           }
-      OptionalKeyWithDefaultCodec key vc _ _ ->
+      OptionalKeyWithDefaultCodec (KeyName key) vc _ _ ->
         MultipartData
           { inputs = map (Input key) (goValue a vc),
             files = []
           }
-      OptionalKeyWithOmittedDefaultCodec key vc defaultValue _ ->
+      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ ->
         MultipartData
           { inputs =
               if coerce a == defaultValue
@@ -79,31 +82,39 @@ toMultipartVia = flip go
     goValue :: a -> ValueCodec a void -> [Text]
     goValue a = \case
       BimapCodec _ to vc -> goValue (to a) vc
-      EitherCodec _ c1 c2 -> case coerce a of
+      EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> goValue a1 c1
         Right a2 -> goValue a2 c2
-      CommentCodec _ vc -> goValue a vc
-      ArrayOfCodec _ (vc :: ValueCodec input output) -> map (`goSingleValue` vc) (toList (coerce a :: Vector input))
+      ArrayOfCodec _ _ _ (vc :: ValueCodec input output) -> map (`goSingleValue` vc) (toList (coerce a :: Vector input))
       vc -> [goSingleValue a vc]
 
     goSingleValue :: a -> ValueCodec a void -> Text
     goSingleValue a = \case
       BimapCodec _ to vc -> goSingleValue (to a) vc
-      EitherCodec _ c1 c2 -> case coerce a of
+      EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> goSingleValue a1 c1
         Right a2 -> goSingleValue a2 c2
-      CommentCodec _ vc -> goSingleValue a vc
-      NullCodec -> "null"
-      BoolCodec _ ->
+      NullCodec _ _ -> "null"
+      BoolCodec _ _ ->
         case coerce a of
           True -> "True"
           False -> "False"
-      StringCodec _ _ -> coerce a
+      StringCodec _ _ st -> stringTypeToText st (coerce a)
+      NumberCodec _ _ t -> numberValueText t (coerce a)
       vc ->
         let value = toJSONVia vc a
          in case value of
               JSON.String t -> t
               _ -> TE.decodeUtf8 (LB.toStrict (JSON.encode value))
+
+    -- A number as 'numberTypeToEncoding' writes it.  A value that isn't
+    -- finite is its name, without the quotes of a JSON string.
+    numberValueText :: NumberType n -> n -> Text
+    numberValueText t n = case t of
+      NumberTypeIsScientific (ScientificTypeIntegral it _) _ -> withIntegralType it (TL.toStrict (TLB.toLazyText (decimal n)))
+      NumberTypeIsScientific (ScientificTypeScientific _) _ -> canonicalNumberText n
+      NumberTypeIEEE754 ft _ _ ->
+        withFloatingType ft $ either nonFiniteText canonicalNumberText (floatToScientific n)
 
 memptyMultipartData :: MultipartData tag
 memptyMultipartData =
@@ -137,7 +148,7 @@ fromMultipartVia = flip go
     go :: MultipartData tag -> ObjectCodec void a -> Either String a
     go mpd = \case
       BimapCodec from _ c -> go mpd c >>= from
-      EitherCodec u c1 c2 -> coerce $ case u of
+      EitherCodec _ u c1 c2 -> coerce $ case u of
         PossiblyJointUnion ->
           case go mpd c1 of
             Right l -> pure (Left l)
@@ -156,25 +167,25 @@ fromMultipartVia = flip go
                     unwords ["Left:  ", lErr],
                     unwords ["Right: ", rErr]
                   ]
-      DiscriminatedUnionCodec discriminator _ m -> do
+      DiscriminatedUnionCodec (KeyName discriminator) _ m -> do
         discriminatorValue <- lookupInput discriminator mpd
         case HashMap.lookup discriminatorValue m of
           Nothing -> Left $ "Unexpected discriminator value: " <> show discriminatorValue
           Just (_, c) -> go mpd c
-      RequiredKeyCodec key vc _ -> inKey key $ do
+      RequiredKeyCodec (KeyName key) vc _ -> inKey key $ do
         values <- lookupLInput key mpd
         coerce $ goValue values vc
-      OptionalKeyCodec key vc _ -> inKey key $ do
+      OptionalKeyCodec (KeyName key) vc _ -> inKey key $ do
         values <- lookupLInput key mpd
         coerce $ case values of
           [] -> pure Nothing
           _ -> Just <$> goValue values vc
-      OptionalKeyWithDefaultCodec key vc defaultValue _ -> inKey key $ do
+      OptionalKeyWithDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ do
         values <- lookupLInput key mpd
         coerce $ case values of
           [] -> pure defaultValue
           _ -> goValue values vc
-      OptionalKeyWithOmittedDefaultCodec key vc defaultValue _ -> inKey key $ do
+      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ do
         values <- lookupLInput key mpd
         coerce $ case values of
           [] -> pure defaultValue
@@ -185,7 +196,7 @@ fromMultipartVia = flip go
     goValue :: [Text] -> ValueCodec void a -> Either String a
     goValue ts = \case
       BimapCodec from _ c -> goValue ts c >>= from
-      EitherCodec u c1 c2 -> coerce $ case u of
+      EitherCodec _ u c1 c2 -> coerce $ case u of
         PossiblyJointUnion ->
           case goValue ts c1 of
             Right l -> pure (Left l)
@@ -205,8 +216,7 @@ fromMultipartVia = flip go
                     unwords ["Right: ", rErr]
                   ]
       ReferenceCodec _ vc -> goValue ts vc
-      CommentCodec _ c -> goValue ts c
-      ArrayOfCodec _ vc -> coerce $ V.fromList <$> mapM (`goSingleValue` vc) (toList ts)
+      ArrayOfCodec _ _ _ vc -> coerce $ V.fromList <$> mapM (`goSingleValue` vc) (toList ts)
       vc -> case ts of
         [t] -> goSingleValue t vc
         [] -> Left "expected exactly one value, found none."
@@ -215,7 +225,7 @@ fromMultipartVia = flip go
     goSingleValue :: Text -> ValueCodec void a -> Either String a
     goSingleValue t = \case
       BimapCodec from _ c -> goSingleValue t c >>= from
-      EitherCodec u c1 c2 -> coerce $ case u of
+      EitherCodec _ u c1 c2 -> coerce $ case u of
         PossiblyJointUnion ->
           case goSingleValue t c1 of
             Right l -> pure (Left l)
@@ -234,18 +244,17 @@ fromMultipartVia = flip go
                     unwords ["Left:  ", lErr],
                     unwords ["Right: ", rErr]
                   ]
-      CommentCodec _ c -> goSingleValue t c
       ReferenceCodec _ vc -> goSingleValue t vc
-      NullCodec -> coerce $ case t of
+      NullCodec _ _ -> coerce $ case t of
         "null" -> Right ()
         _ -> Left $ "not 'null': " <> show t
-      BoolCodec _ -> coerce $ case t of
+      BoolCodec _ _ -> coerce $ case t of
         "false" -> Right False
         "False" -> Right False
         "true" -> Right True
         "True" -> Right True
         _ -> Left $ "Unknown bool: " <> show t
-      StringCodec _ _ -> Right (coerce t)
+      StringCodec _ _ st -> coerce <$> (checkStringBounds (stringTypeBounds st) t >>= stringTypeFromText st)
       vc -> case JSON.parseEither (parseJSONVia vc) (JSON.String t) of
         Right a -> Right a
         Left _ -> do

@@ -1,14 +1,14 @@
 { mkDerivation, autodocodec, autodocodec-schema, base, bytestring
-, containers, lib, path, path-io, safe-coloured-text, scientific
-, text, vector, yaml
+, containers, lib, libyaml, path, path-io, safe-coloured-text
+, scientific, text, vector, yaml
 }:
 mkDerivation {
   pname = "autodocodec-yaml";
   version = "0.4.0.3";
   src = ./.;
   libraryHaskellDepends = [
-    autodocodec autodocodec-schema base bytestring containers path
-    path-io safe-coloured-text scientific text vector yaml
+    autodocodec autodocodec-schema base bytestring containers libyaml
+    path path-io safe-coloured-text scientific text vector yaml
   ];
   homepage = "https://github.com/NorfairKing/autodocodec#readme";
   description = "Autodocodec interpreters for yaml";

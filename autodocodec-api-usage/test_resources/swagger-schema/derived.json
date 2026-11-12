@@ -1,7 +1,6 @@
 {
     "definitions": {
         "Example": {
-            "default": [],
             "properties": {
                 "bool": {
                     "description": "a bool",
@@ -17,22 +16,24 @@
                     ]
                 },
                 "maybe": {
-                    "additionalProperties": true,
-                    "description": "a maybe text"
+                    "description": "a maybe text",
+                    "type": "string"
                 },
                 "optional": {
                     "description": "an optional text",
                     "type": "string"
                 },
                 "optional-or-null": {
-                    "additionalProperties": true,
-                    "description": "an optional-or-null text"
+                    "description": "an optional-or-null text",
+                    "type": "string"
                 },
                 "optional-with-default": {
+                    "default": "foobar",
                     "description": "an optional text with a default",
                     "type": "string"
                 },
                 "optional-with-null-default": {
+                    "default": [],
                     "description": "an optional list of texts with a default empty list where the empty list would be omitted",
                     "items": {
                         "type": "string"
@@ -49,6 +50,7 @@
                 },
                 "single-or-list": {
                     "additionalProperties": true,
+                    "default": [],
                     "description": "an optional list that can also be specified as a single element"
                 },
                 "text": {

@@ -10,20 +10,26 @@ module Autodocodec.Nix.Expression
     Expr,
     renderExpression,
     renderExpr,
+    nixNumber,
     jsonValueExpression,
     jsonObjectExpression,
   )
 where
 
+import Autodocodec (NumberTextStyle (..), numberText)
 import Data.Aeson as JSON
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Char (isAsciiLower, isAsciiUpper, isDigit)
+import Data.Int (Int64)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as M
 import Data.Scientific
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Lazy as TL
+import qualified Data.Text.Lazy.Builder as TLB
+import Data.Text.Lazy.Builder.Int (decimal)
 import qualified Data.Vector as V
 
 -- For backward compatibility
@@ -92,12 +98,7 @@ renderExpression = T.unlines . go PositionEnd
       ExprLitString s -> [nixString s]
       ExprLitNumber s ->
         -- Nix reads a minus in a list or an argument as subtraction.
-        parensWhen
-          (p > PositionApplied && s < 0)
-          [ case floatingOrInteger s of
-              Left f -> T.pack $ show (f :: Double)
-              Right i -> T.pack $ show (i :: Integer)
-          ]
+        parensWhen (p > PositionApplied && s < 0) [nixNumber s]
       ExprLitList es -> case es of
         [] -> ["[]"]
         [e] -> surround "[" "]" $ go PositionArgument e
@@ -151,6 +152,22 @@ renderExpression = T.unlines . go PositionEnd
       prependWith " " (nixAttrKey key <> " =") $
         (`append` ";") $
           go PositionEnd e
+
+-- | The text of a number as a Nix literal.
+--
+-- An integer that Nix can write as an integer literal is one, and any other
+-- number is a float, with the decimal point that a Nix float needs: see
+-- 'NumberTextNixFloat'.
+--
+-- A Nix integer literal is a 64 bit integer without its sign, so the smallest
+-- 64 bit integer, @-9223372036854775808@, is a float.
+-- Nix reads a float as a 64 bit floating point number, and refuses one
+-- outside its range, so a number like @1e400@ renders to Nix that Nix can't
+-- parse.
+nixNumber :: Scientific -> Text
+nixNumber s = case toBoundedInteger s :: Maybe Int64 of
+  Just i | i /= minBound -> TL.toStrict (TLB.toLazyText (decimal i))
+  _ -> numberText NumberTextNixFloat s
 
 -- | Quote an attribute key if it is not a valid Nix identifier.
 -- Valid identifiers match @[a-zA-Z_][a-zA-Z0-9_'-]*@.

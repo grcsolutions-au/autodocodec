@@ -3,14 +3,13 @@ BimapCodec
   _
   (EitherCodec
      DisjointUnion
-     (BimapCodec
-        _
-        _
-        (IntegerCodec
-           Nothing Bounds { boundsLower = Just 0 , boundsUpper = Just 255 }))
+     (NumberCodec
+        Nothing
+        (NumberTypeIsScientific
+           (ScientificTypeIntegral IntegralTypeWord8 Nothing)
+           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
      (StringCodec
         Nothing
-        StringBounds
-          { stringBoundsMinLength = Nothing
-          , stringBoundsMaxLength = Nothing
-          }))
+        (StringTypePlain
+           PlainStringTypeText
+           Bounds { boundsLower = Nothing , boundsUpper = Nothing })))

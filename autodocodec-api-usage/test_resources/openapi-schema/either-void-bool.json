@@ -6,7 +6,7 @@
                     {
                         "properties": {
                             "Left": {
-                                "additionalProperties": true
+                                "not": {}
                             }
                         },
                         "required": [

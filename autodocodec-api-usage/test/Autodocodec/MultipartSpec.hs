@@ -11,9 +11,13 @@
 module Autodocodec.MultipartSpec (spec) where
 
 import Autodocodec
+import Autodocodec.IntegerExtremes
 import Autodocodec.Multipart
 import Autodocodec.Usage
 import Data.Data
+import Data.Either (isLeft)
+import Data.Text (Text)
+import qualified Data.Text as T
 import Servant.Multipart.API
 import Test.Syd
 import Test.Syd.Validity
@@ -35,6 +39,26 @@ spec = do
           Either String Via
       )
         `shouldBe` Left "Failed to parse key \"one\": expected exactly one value, found 2."
+    it "checks the length bounds of a string" $ do
+      let boundedCodec :: ObjectCodec String String
+          boundedCodec = requiredFieldWith' "k" (stringWithBoundsCodec (Bounds Nothing (Just 2)))
+          input :: Text -> MultipartData Tmp
+          input v = MultipartData [Input "k" v] []
+      fromMultipartVia boundedCodec (input "ab") `shouldBe` Right "ab"
+      fromMultipartVia boundedCodec (input "abc") `shouldSatisfy` isLeft
+
+  describe "numbers" $ do
+    let doubleField :: ObjectCodec Double Double
+        doubleField = requiredFieldWith' "k" doubleCodec
+        encoded :: Double -> MultipartData Tmp
+        encoded = toMultipartVia doubleField
+    it "writes a number in its canonical form" $
+      map (map iValue . inputs . encoded) [1, 1.5, 0 / 0] `shouldBe` [["1"], ["1.5"], ["NaN"]]
+    it "reads back the numbers it writes" $
+      map (fromMultipartVia doubleField . encoded) [1, 1.5] `shouldBe` [Right 1, Right 1.5]
+    it "writes every integer type in decimal" $
+      integerExtremes (\a -> map iValue (inputs (toMultipartVia (requiredFieldWith' "k" codec) a :: MultipartData Tmp)))
+        `shouldBe` integerExtremes (\a -> [T.pack (show a)])
 
   xdescribe "does not hold." $ multipartCodecSpec @Example
   multipartCodecSpec @Via

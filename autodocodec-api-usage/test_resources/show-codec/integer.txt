@@ -1,2 +1,5 @@
-IntegerCodec
-  Nothing Bounds { boundsLower = Nothing , boundsUpper = Nothing }
+NumberCodec
+  Nothing
+  (NumberTypeIsScientific
+     (ScientificTypeIntegral IntegralTypeInteger Nothing)
+     Bounds { boundsLower = Nothing , boundsUpper = Nothing })

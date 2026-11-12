@@ -1,1 +1,1 @@
-Error in $: Number 200 is bigger than the upper bound 127
+Error in $: parsing Int8 failed, value is either floating or will cause over or underflow 200.0

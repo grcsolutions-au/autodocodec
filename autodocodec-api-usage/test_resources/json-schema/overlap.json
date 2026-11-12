@@ -1,7 +1,6 @@
 {
-    "anyOf": [
-        {
-            "$comment": "A",
+    "$defs": {
+        "A": {
             "properties": {
                 "text": {
                     "$comment": "text for a",
@@ -17,8 +16,7 @@
             ],
             "type": "object"
         },
-        {
-            "$comment": "B",
+        "B": {
             "properties": {
                 "int": {
                     "$comment": "int for b",
@@ -35,6 +33,14 @@
                 "type"
             ],
             "type": "object"
+        }
+    },
+    "anyOf": [
+        {
+            "$ref": "#/$defs/A"
+        },
+        {
+            "$ref": "#/$defs/B"
         }
     ]
 }

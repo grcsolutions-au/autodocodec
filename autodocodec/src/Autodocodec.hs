@@ -82,6 +82,9 @@ module Autodocodec
     integerWithBoundsCodec,
     scientificCodec,
     scientificWithBoundsCodec,
+    doubleCodec,
+    floatCodec,
+    realCodec,
     valueCodec,
 
     -- *** Bounds
@@ -90,8 +93,63 @@ module Autodocodec
     boundedBounds,
     checkBounds,
 
+    -- *** Number types
+    NumberType (..),
+    withNumberType,
+    numberTypeScientificBounds,
+    numberTypeScientificMultipleOf,
+    numberTypeCheck,
+    ScientificType (..),
+    withScientificType,
+    scientificTypeCheckMultiple,
+    scientificTypeMultipleOf,
+    scientificTypeRange,
+    effectiveScientificBounds,
+    scientificTypeToScientific,
+    scientificTypeFromScientific,
+    scientificTypeMinimumExponent,
+    NumberTextStyle (..),
+    numberText,
+    canonicalNumberText,
+    canonicalNumberEncoding,
+    IntegralType (..),
+    withIntegralType,
+    integralTypeBounds,
+    checkMultipleOf,
+    FloatingType (..),
+    withFloatingType,
+    floatingTypeName,
+    floatToScientific,
+    ieee754FromScientific,
+    ieee754FromNonFinite,
+    ieee754NonFinite,
+    Finite,
+    unFinite,
+    BoundError (..),
+    prettyBoundError,
+    toFinite,
+    toFiniteLowerBound,
+    toFiniteUpperBound,
+    toFiniteTH,
+    toFiniteLowerBoundTH,
+    toFiniteUpperBoundTH,
+    finiteToScientific,
+    isMultipleOfPowerOfTen,
+    checkMinimumExponent,
+
+    -- *** String types
+    StringType (..),
+    PlainStringType (..),
+    withStringType,
+    stringTypeBounds,
+
+    -- *** Array bounds
+    ArrayBounds,
+    checkArrayBounds,
+
     -- *** Integral codecs
     boundedIntegralCodec,
+    integralCodecWith,
     unsafeUnboundedIntegerCodec,
     naturalCodec,
     unsafeUnboundedNaturalCodec,
@@ -129,6 +187,8 @@ module Autodocodec
     singleOrListCodec,
     singleOrNonEmptyCodec,
     vectorCodec,
+    vectorWithBoundsCodec,
+    listWithBoundsCodec,
 
     -- *** Alternative parsing
     parseAlternative,
@@ -145,9 +205,25 @@ module Autodocodec
     -- *** Adding documentation to a codec
     (<?>),
     (<??>),
+    commentCodec,
+    withTitle,
+    withExample,
+    annotateCodec,
+    withKeyTitle,
+    withKeyExample,
+    annotateKey,
+    Docs (..),
+    descriptionDocs,
+    docsDescription,
+    nullDocs,
+    UnionDocs (..),
+    unionDocs,
 
     -- * Bare codec
     Codec (..),
+    Label (..),
+    SchemaName (..),
+    KeyName (..),
     ValueCodec,
     ObjectCodec,
     pureCodec,
@@ -164,6 +240,7 @@ module Autodocodec
     module Autodocodec.Class,
     module Autodocodec.DerivingVia,
     module Autodocodec.Codec,
+    module Autodocodec.Document,
   )
 where
 
@@ -171,3 +248,5 @@ import Autodocodec.Aeson
 import Autodocodec.Class
 import Autodocodec.Codec
 import Autodocodec.DerivingVia
+import Autodocodec.Document
+import Autodocodec.Finite

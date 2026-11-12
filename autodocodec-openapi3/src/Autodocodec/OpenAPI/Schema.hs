@@ -12,14 +12,12 @@ module Autodocodec.OpenAPI.Schema where
 import Autodocodec
 import Control.Lens (Lens', (&), (.~), (?~), (^.))
 import Control.Monad
-import Control.Monad.State.Lazy (StateT, evalStateT, runStateT)
-import qualified Control.Monad.State.Lazy as State
-import Control.Monad.Trans (lift)
 import qualified Data.Aeson as Aeson
-import qualified Data.Foldable as Foldable
-import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
 import qualified Data.HashMap.Strict.InsOrd as InsOrdHashMap
+import Data.List (sortOn)
+import qualified Data.Map as M
+import Data.Maybe (fromMaybe)
 import Data.OpenApi as OpenAPI
 import Data.OpenApi.Declare as OpenAPI
 import Data.Proxy
@@ -31,196 +29,179 @@ declareNamedSchemaViaCodec :: (HasCodec value) => Proxy value -> Declare (Defini
 declareNamedSchemaViaCodec proxy = declareNamedSchemaVia codec proxy
 
 -- | Use a given 'codec' to implement 'declareNamedSchema'.
+--
+-- Every named schema of the codec is declared, once, including the codec's
+-- own if it has a name, and every use of a named schema is a @$ref@ to it.
 declareNamedSchemaVia :: JSONCodec value -> Proxy value -> Declare (Definitions Schema) NamedSchema
-declareNamedSchemaVia c' Proxy = evalStateT (go c') mempty
+declareNamedSchemaVia c' Proxy = do
+  defs <- traverse goSchema docDefinitions
+  declare $ InsOrdHashMap.fromList [(n, d) | (SchemaName n, d) <- M.toList defs]
+  case docRoot of
+    DocReference sn@(SchemaName n) -> pure $ NamedSchema (Just n) (M.findWithDefault mempty sn defs)
+    _ -> NamedSchema Nothing <$> goSchema docRoot
   where
-    go :: ValueCodec input output -> StateT (HashMap Text Schema) (Declare (Definitions Schema)) NamedSchema
-    go = \case
-      NullCodec ->
+    Documentation {..} = documentCodec c'
+
+    -- The schema of a part of the codec, with its docs.
+    goSchema :: DocValue -> Declare (Definitions Schema) Schema
+    goSchema = \case
+      -- Only a definition that is another name for a named schema.
+      DocReference (SchemaName n) -> pure $ wrapRef (Ref (Reference n))
+      DocInline ds shape -> addDocs ds <$> goShape shape
+
+    -- A part of the codec where it is used: a '$ref' if it is named.
+    goRef :: DocValue -> Declare (Definitions Schema) (Referenced Schema)
+    goRef = \case
+      DocReference (SchemaName n) -> pure (Ref (Reference n))
+      v -> Inline <$> goSchema v
+
+    -- A part of the codec that accepts null as well.  A '$ref' can't be
+    -- 'nullable', so it is wrapped: see 'wrapRef'.
+    orNull :: DocValue -> Declare (Definitions Schema) Schema
+    orNull c = (nullable ?~ True) . wrapRef <$> goRef c
+
+    -- The schema of a part of the codec, without its docs: see 'goSchema'.
+    goShape :: DocShape -> Declare (Definitions Schema) Schema
+    goShape = \case
+      DocNull ->
         pure $
-          NamedSchema Nothing $
-            mempty
-              { _schemaType = Just OpenApiNull
-              }
-      BoolCodec mname -> lift $ NamedSchema mname <$> declareSchema (Proxy :: Proxy Bool)
-      StringCodec mname StringBounds {..} -> do
-        s <- lift $ declareSchema (Proxy :: Proxy Text)
+          mempty
+            { _schemaType = Just OpenApiNull
+            }
+      -- Nothing matches a schema that everything doesn't match.
+      DocVoid -> pure $ mempty {_schemaNot = Just (Inline mempty)}
+      DocBool -> declareSchema (Proxy :: Proxy Bool)
+      DocString t -> do
+        s <- declareSchema (Proxy :: Proxy Text)
+        let sb = stringTypeBounds t
         pure $
-          NamedSchema mname $
-            s
-              { _schemaMinLength = fromIntegral <$> stringBoundsMinLength,
-                _schemaMaxLength = fromIntegral <$> stringBoundsMaxLength
-              }
-      IntegerCodec mname mBounds -> do
-        s <- lift $ declareSchema (Proxy :: Proxy Integer)
-        let addNumberBounds Bounds {..} s_ =
-              s_
-                { _schemaMinimum = fromInteger <$> boundsLower,
-                  _schemaMaximum = fromInteger <$> boundsUpper
-                }
-        pure $ NamedSchema mname $ addNumberBounds mBounds s
-      NumberCodec mname mBounds -> do
-        s <- lift $ declareSchema (Proxy :: Proxy Scientific)
-        let addNumberBounds Bounds {..} s_ =
-              s_
-                { _schemaMinimum = boundsLower,
-                  _schemaMaximum = boundsUpper
-                }
-        pure $ NamedSchema mname $ addNumberBounds mBounds s
-      ArrayOfCodec mname c -> do
-        itemsSchema <- go c
-        itemsSchemaRef <- declareSpecificNamedSchemaRef itemsSchema
+          s
+            { _schemaMinLength = fromIntegral <$> boundsLower sb,
+              _schemaMaxLength = fromIntegral <$> boundsUpper sb,
+              _schemaFormat = openAPIStringFormat t
+            }
+      DocNumber t -> do
+        s <- case t of
+          NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> declareSchema (Proxy :: Proxy Integer)
+          _ -> declareSchema (Proxy :: Proxy Scientific)
+        let Bounds {..} = numberTypeScientificBounds t
+            nonFinite = case t of
+              NumberTypeIsScientific {} -> []
+              NumberTypeIEEE754 _ o bounds -> ieee754NonFinite o bounds
+        pure . withNonFinite nonFinite $
+          s
+            { _schemaMinimum = boundsLower,
+              _schemaMaximum = boundsUpper,
+              _schemaMultipleOf = numberTypeScientificMultipleOf t,
+              _schemaFormat = openAPINumberFormat t
+            }
+      DocArray ab c -> do
+        itemsSchemaRef <- goRef c
         pure $
-          NamedSchema mname $
-            mempty
-              { _schemaItems = Just $ OpenApiItemsObject $ _namedSchemaSchema <$> itemsSchemaRef,
-                _schemaType = Just OpenApiArray
-              }
-      HashMapCodec c -> do
-        itemsSchema <- go c
-        itemsSchemaRef <- declareSpecificNamedSchemaRef itemsSchema
+          mempty
+            { _schemaItems = Just $ OpenApiItemsObject itemsSchemaRef,
+              _schemaType = Just OpenApiArray,
+              _schemaMinItems = fromIntegral <$> boundsLower ab,
+              _schemaMaxItems = fromIntegral <$> boundsUpper ab
+            }
+      DocMap c -> do
+        itemsSchemaRef <- goRef c
         pure $
-          NamedSchema Nothing $
-            mempty
-              { _schemaType = Just OpenApiObject,
-                _schemaAdditionalProperties = Just $ AdditionalPropertiesSchema $ _namedSchemaSchema <$> itemsSchemaRef
-              }
-      MapCodec c -> do
-        itemsSchema <- go c
-        itemsSchemaRef <- declareSpecificNamedSchemaRef itemsSchema
+          mempty
+            { _schemaType = Just OpenApiObject,
+              _schemaAdditionalProperties = Just $ AdditionalPropertiesSchema itemsSchemaRef
+            }
+      DocAny ->
         pure $
-          NamedSchema Nothing $
-            mempty
-              { _schemaType = Just OpenApiObject,
-                _schemaAdditionalProperties = Just $ AdditionalPropertiesSchema $ _namedSchemaSchema <$> itemsSchemaRef
-              }
-      ValueCodec ->
+          mempty
+            { _schemaAdditionalProperties = Just $ AdditionalPropertiesAllowed True
+            }
+      DocLiteral jsonVal ->
         pure $
-          NamedSchema
-            Nothing
-            mempty
-              { _schemaAdditionalProperties = Just $ AdditionalPropertiesAllowed True
-              }
-      EqCodec val valCodec ->
-        pure $
-          NamedSchema Nothing $
-            let jsonVal = toJSONVia valCodec val
-             in mempty
-                  { _schemaEnum = Just [jsonVal],
-                    _schemaType = Just $ case jsonVal of
-                      Aeson.Object {} -> OpenApiObject
-                      Aeson.Array {} -> OpenApiArray
-                      Aeson.String {} -> OpenApiString
-                      Aeson.Number {} -> OpenApiNumber
-                      Aeson.Bool {} -> OpenApiBoolean
-                      Aeson.Null -> OpenApiNull
-                  }
-      BimapCodec _ _ c -> go c
-      ObjectOfCodec mname oc -> do
+          mempty
+            { _schemaEnum = Just [jsonVal],
+              _schemaType = Just $ case jsonVal of
+                Aeson.Object {} -> OpenApiObject
+                Aeson.Array {} -> OpenApiArray
+                Aeson.String {} -> OpenApiString
+                Aeson.Number {} -> OpenApiNumber
+                Aeson.Bool {} -> OpenApiBoolean
+                Aeson.Null -> OpenApiNull
+            }
+      DocObjectOf oc -> do
         ss <- goObject oc
-        pure $ NamedSchema mname $ combineObjectSchemas ss
-      EitherCodec u c1 c2 ->
-        let orNull :: forall input output. ValueCodec input output -> StateT (HashMap Text Schema) (Declare (Definitions Schema)) NamedSchema
-            orNull c = do
-              ns <- go c
-              pure $ ns & schema . nullable ?~ True
-         in case (c1, c2) of
-              (NullCodec, c) -> orNull c
-              (c, NullCodec) -> orNull c
-              _ -> do
-                ns1 <- go c1
-                ns2 <- go c2
-                combineSchemasOr u ns1 ns2
-      CommentCodec t c -> do
-        NamedSchema mName s <- go c
-        pure $ NamedSchema mName $ addDoc t s
-      ReferenceCodec n c -> do
-        seenSchemas <- State.get
-        case HashMap.lookup n seenSchemas of
-          Nothing -> do
-            existingDeclaredSchemas <- look
+        pure $ combineObjectSchemas ss
+      DocUnion u c1 c2
+        | isBareNull c1 -> orNull c2
+        | isBareNull c2 -> orNull c1
+        | otherwise -> combineSchemasOr u <$> goRef c1 <*> goRef c2
 
-            -- Insert a dummy schema to prevent an infinite loop in recursive data structures
-            let dummySchema = mempty
-            let seenSchemas' = HashMap.insert n dummySchema seenSchemas
+    -- A number, with the values that aren't finite that it decodes as a
+    -- string enum: see 'NumberTypeIEEE754'.
+    withNonFinite :: [NonFinite] -> Schema -> Schema
+    withNonFinite vs number = case vs of
+      [] -> number
+      _ ->
+        mempty
+          { _schemaOneOf =
+              Just
+                [ Inline number,
+                  Inline mempty {_schemaType = Just OpenApiString, _schemaEnum = Just (map (Aeson.String . nonFiniteText) vs)}
+                ]
+          }
 
-            -- Run in a new isolated Declare monad so that we can get the results and override
-            -- the dummy before declaring it in our main Declare monad (Declare does not allow overriding itself)
-            let (newDeclaredSchemas, (namedSchema, newSeenSchemas)) = flip runDeclare existingDeclaredSchemas . flip runStateT seenSchemas' $ go c
-
-            -- Override the dummy now we actually know what the result will be
-            State.put $ HashMap.insert n (_namedSchemaSchema namedSchema) newSeenSchemas
-            declare $ InsOrdHashMap.insert n (_namedSchemaSchema namedSchema) newDeclaredSchemas
-            pure $ namedSchema {_namedSchemaName = Just n}
-          Just s ->
-            -- We've been here before recursively, just reuse the schema we've previously created
-            pure $ NamedSchema (Just n) s
-
-    goObject :: ObjectCodec input output -> StateT (HashMap Text Schema) (Declare (Definitions Schema)) [Schema]
+    goObject :: DocObject -> Declare (Definitions Schema) [Schema]
     goObject = \case
-      RequiredKeyCodec key vs mDoc -> do
-        ns <- go vs
-        ref <- declareSpecificNamedSchemaRef ns
+      DocRequiredKey (KeyName key) vs mDoc -> do
+        ref <- goRef vs
         pure
           [ mempty
               { _schemaRequired = [key],
-                _schemaProperties = [(key, addMDoc mDoc . _namedSchemaSchema <$> ref)],
+                _schemaProperties = [(key, addKeyDocs mDoc ref)],
                 _schemaType = Just OpenApiObject
               }
           ]
-      OptionalKeyCodec key vs mDoc -> do
-        ns <- go vs
-        ref <- declareSpecificNamedSchemaRef ns
+      DocOptionalKey (KeyName key) mDefault vs mDoc -> do
+        ref <- goRef vs
+        let fieldSchema = case mDefault of
+              Nothing -> addKeyDocs mDoc ref
+              Just defaultValue ->
+                let addDefaultToSchema propertySchema = propertySchema {_schemaDefault = Just defaultValue}
+                 in modifyFieldSchema addDefaultToSchema $ addKeyDocs mDoc ref
         pure
           [ mempty
-              { _schemaProperties = [(key, addMDoc mDoc . _namedSchemaSchema <$> ref)],
+              { _schemaProperties = [(key, fieldSchema)],
                 _schemaType = Just OpenApiObject
               }
           ]
-      OptionalKeyWithDefaultCodec key vs defaultValue mDoc -> do
-        ns <- go vs
-        ref <- declareSpecificNamedSchemaRef ns
-        let addDefaultToSchema propertySchema = propertySchema {_schemaDefault = Just $ toJSONVia vs defaultValue}
-        pure
-          [ mempty
-              { _schemaProperties = [(key, addDefaultToSchema . addMDoc mDoc . _namedSchemaSchema <$> ref)],
-                _schemaType = Just OpenApiObject
-              }
-          ]
-      OptionalKeyWithOmittedDefaultCodec key vs defaultValue mDoc -> goObject (optionalKeyWithDefaultCodec key vs defaultValue mDoc)
-      PureCodec _ -> pure []
-      EitherCodec u oc1 oc2 -> do
+      DocObjectPure -> pure []
+      DocObjectUnion u oc1 oc2 -> do
         s1s <- goObject oc1
         s2s <- goObject oc2
-        (: []) . _namedSchemaSchema
-          <$> combineSchemasOr
-            u
-            (NamedSchema Nothing (combineObjectSchemas s1s))
-            (NamedSchema Nothing (combineObjectSchemas s2s))
-      DiscriminatedUnionCodec pn _ m -> do
-        let d =
+        pure [combineSchemasOr u (Inline (combineObjectSchemas s1s)) (Inline (combineObjectSchemas s2s))]
+      DocDiscriminatedUnion pn m -> do
+        -- The choices are in the order of their discriminator values, so
+        -- that the schema doesn't depend on the order of a 'HashMap'.
+        let choices = sortOn fst (HashMap.toList m)
+            d =
               Discriminator
-                { _discriminatorPropertyName = pn,
-                  _discriminatorMapping = InsOrdHashMap.fromHashMap $ fmap (\x -> "#/components/schemas/" <> fst x) m
+                { _discriminatorPropertyName = unKeyName pn,
+                  _discriminatorMapping = InsOrdHashMap.fromList [(dName, "#/components/schemas/" <> unSchemaName refName) | (dName, (refName, _)) <- choices]
                 }
-            mkSchema dName (refName, oc) = do
-              s <- goObject $ oc *> (requiredFieldWith' pn (literalTextCodec dName) .= const dName)
-              declareSpecificSchemaRef (Just refName) $ combineObjectSchemas s
-        ss <- HashMap.traverseWithKey mkSchema m
+            mkSchema (dName, (refName, oc)) = do
+              s <- goObject $ discriminatedBranch pn dName oc
+              declareSpecificSchemaRef (Just (unSchemaName refName)) $ combineObjectSchemas s
+        ss <- traverse mkSchema choices
         pure
           [ mempty
               { _schemaDiscriminator = Just d,
-                _schemaOneOf = Just $ Foldable.toList ss
+                _schemaOneOf = Just ss
               }
           ]
-      ApCodec oc1 oc2 -> do
+      DocObjectAp oc1 oc2 -> do
         ss1 <- goObject oc1
         ss2 <- goObject oc2
         pure $ ss1 ++ ss2
-      BimapCodec _ _ oc -> goObject oc
-
-    addMDoc :: Maybe Text -> Schema -> Schema
-    addMDoc = maybe id addDoc
 
     addDoc :: Text -> Schema -> Schema
     addDoc doc s =
@@ -230,44 +211,104 @@ declareNamedSchemaVia c' Proxy = evalStateT (go c') mempty
             Just doc' -> Just $ doc <> "\n" <> doc'
         }
 
+    -- Add a field's own doc to the field's schema.
+    --
+    -- When the value's type has no name, its schema is inline, and the field's
+    -- doc and default go straight onto it.
+    --
+    -- When the value's type is named, its schema is a '$ref' to a definition
+    -- that every use of the type shares.  The field's doc and default are about
+    -- this one field, so they can't go in that definition, or every other use of
+    -- the type would show them too.  They have to go at the '$ref' instead, but
+    -- OpenAPI 3.0 says a Reference Object can't be extended and that anything
+    -- next to a '$ref' "SHALL be ignored".  So we use the usual 3.0 workaround
+    -- and wrap the '$ref' in a one-element 'allOf', which is a Schema Object and
+    -- can carry them:
+    --
+    -- > "field": { "allOf": [{ "$ref": "#/components/schemas/T" }], "description": "..." }
+    --
+    -- The simpler @{ "$ref": ..., "description": ... }@ isn't an option here
+    -- either way: openapi3's 'Referenced' type has nowhere to put anything next
+    -- to a 'Ref'.
+    --
+    -- This workaround is only needed for OpenAPI 3.0.  In OpenAPI 3.1, Schema
+    -- Objects follow JSON Schema 2020-12, where keywords next to a '$ref' apply
+    -- (they add to the referenced schema rather than replace it).  If this
+    -- interpreter ever targets 3.1, the 'allOf' can be dropped and the doc and
+    -- default put directly next to the '$ref'.
+    --
+    -- A field with no doc stays a plain '$ref', since the wrapper would have
+    -- nothing to carry.  Any doc counts, even an empty one, so that a named
+    -- type's field is documented the same way as an unnamed type's.
+    addKeyDocs :: Docs Aeson.Value -> Referenced Schema -> Referenced Schema
+    addKeyDocs ds ref
+      | nullDocs ds = ref
+      | otherwise = modifyFieldSchema (addDocs ds) ref
+
+    -- Change a field's schema.  An inline schema is changed directly.  A
+    -- '$ref' can't be changed, so it's wrapped in a one-element 'allOf', and
+    -- that is changed instead.  See 'addKeyDocs' for why.
+    modifyFieldSchema :: (Schema -> Schema) -> Referenced Schema -> Referenced Schema
+    modifyFieldSchema f = Inline . f . wrapRef
+
+    -- A part of the codec where it is used, as a schema that can have
+    -- keywords added to it.  A '$ref' can't, so it's wrapped in a one-element
+    -- 'allOf': see 'addKeyDocs' for why.
+    wrapRef :: Referenced Schema -> Schema
+    wrapRef = \case
+      Inline s -> s
+      Ref r -> mempty {_schemaAllOf = Just [Ref r]}
+
+    -- Add the docs of a part of a codec to its schema.
+    -- A description is added with 'addDoc', as comments always have been, and
+    -- a title or example replaces the one the schema has.
+    addDocs :: Docs Aeson.Value -> Schema -> Schema
+    addDocs (Docs ds mt me) s =
+      foldr addDoc (s & maybe id (title ?~) mt & maybe id (example ?~) me) ds
+
     combineObjectSchemas :: [Schema] -> Schema
     combineObjectSchemas = mconcat
 
-    combineSchemasOr :: (MonadDeclare (Definitions Schema) m) => Union -> NamedSchema -> NamedSchema -> m NamedSchema
-    combineSchemasOr u ns1 ns2 = do
-      let s1 = _namedSchemaSchema ns1
-      let s2 = _namedSchemaSchema ns2
-      s1Ref <- fmap _namedSchemaSchema <$> declareSpecificNamedSchemaRef ns1
-      s2Ref <- fmap _namedSchemaSchema <$> declareSpecificNamedSchemaRef ns2
-      let orLens :: Lens' Schema (Maybe [Referenced Schema])
+    -- Two choices as one schema.
+    --
+    -- Two enums of the same type are one enum, and a choice that is a union
+    -- of the same kind adds its choices, but only when the choices have
+    -- nothing else, like docs or 'nullable', that combining them would drop.
+    -- A '$ref' has no contents to combine.
+    combineSchemasOr :: Union -> Referenced Schema -> Referenced Schema -> Schema
+    combineSchemasOr u s1Ref s2Ref =
+      let contents = \case
+            Inline s -> s
+            Ref _ -> mempty
+          s1 = contents s1Ref
+          s2 = contents s2Ref
+          orLens :: Lens' Schema (Maybe [Referenced Schema])
           orLens = case u of
             PossiblyJointUnion -> anyOf
             DisjointUnion -> oneOf
-      let prototype =
-            mempty
-              { _schemaAdditionalProperties = case u of
-                  PossiblyJointUnion -> Just $ AdditionalPropertiesAllowed True
-                  DisjointUnion -> Nothing
-              }
-      pure $
-        NamedSchema Nothing $ case (s1 ^. enum_, s2 ^. enum_) of
-          -- If both schemas are enums with the same type then combine their values
-          (Just s1enums, Just s2enums)
-            | s1 ^. type_ == s2 ^. type_ ->
-                prototype
-                  & enum_ ?~ (s1enums ++ s2enums)
-                  & type_ .~ s1 ^. type_
-          _ ->
-            case (s1 ^. orLens, s2 ^. orLens) of
-              (Just s1s, Just s2s) -> prototype & orLens ?~ (s1s ++ s2s)
-              (Just s1s, Nothing) -> prototype & orLens ?~ (s1s ++ [s2Ref])
-              (Nothing, Just s2s) -> prototype & orLens ?~ (s1Ref : s2s)
-              (Nothing, Nothing) -> prototype & orLens ?~ [s1Ref, s2Ref]
+          prototypeOf = \case
+            PossiblyJointUnion -> mempty {_schemaAdditionalProperties = Just $ AdditionalPropertiesAllowed True}
+            DisjointUnion -> mempty
+          prototype = prototypeOf u
+          -- The values of an enum that has nothing else.
+          bareEnum s = case s ^. enum_ of
+            Just es | (s & enum_ .~ Nothing & type_ .~ Nothing) `elem` map prototypeOf [PossiblyJointUnion, DisjointUnion] -> Just es
+            _ -> Nothing
+          -- The choices of a union of this kind that has nothing else.
+          bareChoices s = case s ^. orLens of
+            Just ss | (s & orLens .~ Nothing) == prototype -> Just ss
+            _ -> Nothing
+       in case (bareEnum s1, bareEnum s2) of
+            (Just s1enums, Just s2enums)
+              | s1 ^. type_ == s2 ^. type_ ->
+                  prototype
+                    & enum_ ?~ (s1enums ++ s2enums)
+                    & type_ .~ s1 ^. type_
+            _ -> prototype & orLens ?~ (fromMaybe [s1Ref] (bareChoices s1) ++ fromMaybe [s2Ref] (bareChoices s2))
 
-declareSpecificNamedSchemaRef :: (MonadDeclare (Definitions Schema) m) => OpenAPI.NamedSchema -> m (Referenced NamedSchema)
+declareSpecificNamedSchemaRef :: (MonadDeclare (Definitions Schema) m) => OpenAPI.NamedSchema -> m (Referenced Schema)
 declareSpecificNamedSchemaRef namedSchema =
-  fmap (NamedSchema (_namedSchemaName namedSchema))
-    <$> declareSpecificSchemaRef (_namedSchemaName namedSchema) (_namedSchemaSchema namedSchema)
+  declareSpecificSchemaRef (_namedSchemaName namedSchema) (_namedSchemaSchema namedSchema)
 
 declareSpecificSchemaRef :: (MonadDeclare (Definitions Schema) m) => Maybe Text -> OpenAPI.Schema -> m (Referenced Schema)
 declareSpecificSchemaRef mName s =
@@ -277,3 +318,37 @@ declareSpecificSchemaRef mName s =
       known <- looks (InsOrdHashMap.member n)
       when (not known) $ declare $ InsOrdHashMap.singleton n s
       pure $ Ref (Reference n)
+
+-- | The OpenAPI 3.0 format of a string of the type that a 'StringType' stands for, if it defines one.
+--
+-- The text types have no format.
+--
+-- OpenAPI 3.0 defines two time formats, @date@ and @date-time@, both from
+-- RFC 3339.  A @date-time@ always has an offset from UTC.
+--
+-- * A UTC date and time is a @date-time@: aeson always writes it with a @Z@
+--   offset, and accepts any offset when parsing it.
+-- * A date and time, or a time of day, without an offset has no format,
+--   because no format that OpenAPI 3.0 defines describes it.  The schema's
+--   name and example still show what it looks like.
+--
+-- The openapi3 library gives these last three their own made-up formats, like
+-- @yyyy-mm-ddThh:MM:ss@, which tools don't recognise.
+openAPIStringFormat :: StringType s -> Maybe Text
+openAPIStringFormat = \case
+  StringTypePlain _ _ -> Nothing
+  StringTypeDay -> Just "date"
+  StringTypeZonedTime -> Just "date-time"
+  StringTypeUTCTime -> Just "date-time"
+  StringTypeLocalTime -> Nothing
+  StringTypeTimeOfDay -> Nothing
+
+-- | The OpenAPI 3.0 format of a number of the type that a 'NumberType' stands for, if it defines one.
+--
+-- OpenAPI 3.0 defines @float@ and @double@, as the openapi3 library uses for
+-- 'Float' and 'Double'.
+openAPINumberFormat :: NumberType n -> Maybe Text
+openAPINumberFormat = \case
+  NumberTypeIsScientific _ _ -> Nothing
+  NumberTypeIEEE754 FloatingTypeDouble _ _ -> Just "double"
+  NumberTypeIEEE754 FloatingTypeFloat _ _ -> Just "float"

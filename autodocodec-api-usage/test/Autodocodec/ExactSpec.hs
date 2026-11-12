@@ -63,12 +63,18 @@ spec = do
   exactCodecErrorSpec @StringWithBounds "string-with-bounds-error-too-long" (JSON.String "aaaaaaaaaaa")
   xdescribe "does not hold" $ exactCodecSpec @String
   exactCodecSpec @Scientific
+  -- NaN and the infinities are encoded, but don't decode.
+  exactCodecErrorSpecVia doubleCodec "double-error-null" JSON.Null
+  exactCodecErrorSpecVia doubleCodec "double-error-big" (JSON.Number (scientific 1 400))
+  exactCodecErrorSpecVia doubleCodec "double-error-nan" (JSON.String "NaN")
   exactCodecErrorSpec @Scientific "scientific-error-null" JSON.Null
   exactCodecErrorSpec @Scientific "scientific-error-string" (JSON.String "hi")
   exactCodecSpec @JSON.Object
   exactCodecSpec @JSON.Value
   exactCodecSpec @Int
-  exactCodecErrorSpec @Int "int-error-unsafe" (JSON.Number 1E10000)
+  -- As aeson parses 1E10000 from text: a literal would be the coefficient
+  -- 10 ^ 10000 with an exponent of 0.
+  exactCodecErrorSpec @Int "int-error-unsafe" (JSON.Number (scientific 1 10000))
   exactCodecSpec @Int8
   exactCodecSpec @Int16
   exactCodecSpec @Int32
@@ -163,6 +169,50 @@ spec = do
   exactCodecSpec @(Monoid.Last Text)
   exactCodecSpec @(Const Text Void)
   exactCodecSpec @Overlap
+  exactCodecErrorSpec @Day "day-error-not-a-date" (JSON.String "tomorrow")
+  exactCodecErrorSpec @(Either Bool Text) "either-bool-text-error-neither" (JSON.Object mempty)
+  describe "voidCodec" $
+    it "parses no value" $
+      map (either (Just . exactParseErrorMessage) (const Nothing) . parseExactJSONVia voidCodec) [JSON.Null, JSON.Number 1]
+        `shouldBe` [Just ExactParseErrorVoid, Just ExactParseErrorVoid]
+  describe "number bounds" $ do
+    let parsed :: ValueCodec void a -> JSON.Value -> Maybe a
+        parsed c = either (const Nothing) (Just . fst) . parseExactJSONVia c
+    it "parses an integer that is a multiple of its multipleOf" $
+      parsed (integralCodecWith IntegralTypeInteger emptyBounds (Just 10)) (JSON.Number 20)
+        `shouldBe` Just 20
+    it "does not parse an integer that is not a multiple of its multipleOf" $
+      parsed (integralCodecWith IntegralTypeInteger emptyBounds (Just 10)) (JSON.Number 7)
+        `shouldBe` Nothing
+    it "does not parse a number that is not a multiple of its multipleOf" $
+      parsed (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds) :: JSONCodec Scientific) (JSON.Number 1.25)
+        `shouldBe` Nothing
+    it "does not parse an infinity" $
+      parsed doubleCodec (JSON.String "-Infinity") `shouldBe` Nothing
+    it "parses NaN when the codec allows it" $
+      fmap isNaN (parsed (realCodec FloatingTypeDouble (NonFiniteOptions True False) emptyBounds) (JSON.String "NaN"))
+        `shouldBe` Just True
+    it "does not parse NaN" $
+      parsed doubleCodec (JSON.String "NaN") `shouldBe` Nothing
+  describe "integer types" $ do
+    let parsed :: ValueCodec void a -> JSON.Value -> Maybe a
+        parsed c = either (const Nothing) (Just . fst) . parseExactJSONVia c
+    it "parses an integer within the range of its type" $
+      parsed (codec @Int16) (JSON.Number 32767)
+        `shouldBe` Just 32767
+    it "does not parse an integer outside the range of its type" $
+      parsed (codec @Int16) (JSON.Number 32768)
+        `shouldBe` Nothing
+  describe "array bounds" $ do
+    let c = listWithBoundsCodec (Bounds (Just 1) (Just 2)) (codec @Int)
+        parsed xs = either (const Nothing) (Just . fst) $ parseExactJSONVia c (toJSON (xs :: [Int]))
+    it "parses lists with as many items as the bounds allow" $ do
+      parsed [1] `shouldBe` Just [1]
+      parsed [1, 2] `shouldBe` Just [1, 2]
+    it "does not parse a list with fewer items than the lower bound" $
+      parsed [] `shouldBe` Nothing
+    it "does not parse a list with more items than the upper bound" $
+      parsed [1, 2, 3] `shouldBe` Nothing
 
 exactCodecErrorSpec ::
   forall a.
@@ -176,6 +226,15 @@ exactCodecErrorSpec filePath encoded =
       case parseExactJSONViaCodec encoded of
         Left err -> pure $ prettyExactParseError err
         Right (_ :: a, _) -> expectationFailure "Should not have succeeded."
+
+-- | Like 'exactCodecErrorSpec', for a codec of a type that has no 'HasCodec' instance.
+exactCodecErrorSpecVia :: JSONCodec a -> FilePath -> JSON.Value -> Spec
+exactCodecErrorSpecVia c filePath encoded =
+  it "shows the same error as before" $
+    goldenStringFile ("test_resources/exact-error/" <> filePath <> ".txt") $ do
+      case parseExactJSONVia c encoded of
+        Left err -> pure $ prettyExactParseError err
+        Right _ -> expectationFailure "Should not have succeeded."
 
 exactCodecWarningsSpec ::
   forall a.

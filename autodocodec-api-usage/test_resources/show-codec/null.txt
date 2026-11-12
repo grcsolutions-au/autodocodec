@@ -1,1 +1,1 @@
-BimapCodec _ _ NullCodec
+BimapCodec _ _ (NullCodec Nothing)

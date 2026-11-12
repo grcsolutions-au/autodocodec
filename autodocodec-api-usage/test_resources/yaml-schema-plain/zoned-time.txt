@@ -1,2 +1,4 @@
-# ZonedTime
-<string>
+ref: ZonedTime
+def: ZonedTime
+# example: 2016-07-22T07:40:00+03:00
+<string> # date-time with time zone

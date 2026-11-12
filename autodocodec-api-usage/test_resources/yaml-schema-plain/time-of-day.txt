@@ -1,2 +1,4 @@
-# TimeOfDay
-<string>
+ref: TimeOfDay
+def: TimeOfDay
+# example: 12:33:15
+<string> # time of day

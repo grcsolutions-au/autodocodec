@@ -1,2 +1,4 @@
-# UTCTime
-[33m<string>[m
+[36mref: UTCTime[m
+[36mdef: UTCTime[m
+# example: [35m2016-07-22T00:00:00Z[m
+[33m<string>[m # [32mUTC date-time[m

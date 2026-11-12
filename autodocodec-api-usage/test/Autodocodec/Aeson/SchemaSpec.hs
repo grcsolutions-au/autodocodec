@@ -56,6 +56,9 @@ spec = do
   jsonSchemaSpec @String "string"
   jsonSchemaSpec @StringWithBounds "string-with-bounds"
   jsonSchemaSpec @Scientific "scientific"
+  -- NaN and the infinities are encoded, but aren't documented, so they aren't checked.
+  jsonSchemaSpecVia doubleCodec (\d -> isNaN d || isInfinite d) "double"
+  jsonSchemaSpecVia floatCodec (\f -> isNaN f || isInfinite f) "float"
   jsonSchemaSpec @JSON.Object "object"
   jsonSchemaSpec @JSON.Value "value"
   jsonSchemaSpec @Int "int"
@@ -113,6 +116,7 @@ spec = do
   jsonObjectSchemaSpec @ListsExample "lists-example"
   jsonObjectSchemaSpec @Via "via"
   jsonObjectSchemaSpec @CommentedFields "commented-fields"
+  jsonSchemaSpec @KeyDocs "key-docs"
   jsonObjectSchemaSpec @LegacyValue "legacy-value"
   jsonObjectSchemaSpec @LegacyObject "legacy-object"
   jsonObjectSchemaSpec @These "these"
@@ -155,10 +159,10 @@ spec = do
                       let encodedAgain = JSON.encode (decoded :: ObjectSchema)
                        in encodedAgain `shouldBe` encoded
 
-  describe "StringBounds" $ do
-    genValidSpec @StringBounds
-    eqSpec @StringBounds
-    ordSpec @StringBounds
+  describe "Bounds Word" $ do
+    genValidSpec @(Bounds Word)
+    eqSpec @(Bounds Word)
+    ordSpec @(Bounds Word)
 
   describe "Bounds" $ do
     genValidSpec @(Bounds Scientific)
@@ -172,13 +176,14 @@ spec = do
 instance GenValid JSONSchema where
   shrinkValid = \case
     AnySchema -> []
+    NotSchema s -> AnySchema : s : (NotSchema <$> shrinkValid s)
     NullSchema -> [AnySchema]
     BoolSchema -> [AnySchema]
     StringSchema mBounds -> AnySchema : (StringSchema <$> shrinkValid mBounds)
-    IntegerSchema mBounds -> AnySchema : (IntegerSchema <$> shrinkValid mBounds)
-    NumberSchema mBounds -> AnySchema : (NumberSchema <$> shrinkValid mBounds)
+    IntegerSchema mBounds mm -> AnySchema : [IntegerSchema b mm | b <- shrinkValid mBounds]
+    NumberSchema mBounds e -> AnySchema : [NumberSchema b e | b <- shrinkValid mBounds]
     MapSchema s -> AnySchema : s : (MapSchema <$> shrinkValid s)
-    ArraySchema s -> AnySchema : s : (ArraySchema <$> shrinkValid s)
+    ArraySchema ab s -> AnySchema : s : (uncurry ArraySchema <$> shrinkValid (ab, s))
     ObjectSchema os -> AnySchema : (ObjectSchema <$> shrinkValid os)
     ValueSchema v -> AnySchema : (ValueSchema <$> shrinkValid v)
     AnyOfSchema ss -> case ss of
@@ -188,20 +193,23 @@ instance GenValid JSONSchema where
     CommentSchema k s -> (s :) $ do
       (k', s') <- shrinkValid (k, s)
       pure $ CommentSchema k' s'
+    TitleSchema t s -> s : (uncurry TitleSchema <$> shrinkValid (t, s))
+    ExampleSchema e s -> s : (uncurry ExampleSchema <$> shrinkValid (e, s))
     RefSchema name -> RefSchema <$> shrinkValid name
     WithDefSchema name s -> (s :) $ do
       (name', s') <- shrinkValid (name, s)
       pure $ WithDefSchema name' s'
   genValid = sized $ \n ->
     if n <= 1
-      then elements [AnySchema, NullSchema, BoolSchema]
+      then elements [AnySchema, NotSchema AnySchema, NullSchema, BoolSchema]
       else
         oneof
-          [ IntegerSchema <$> genValid,
+          [ IntegerSchema <$> genValid <*> oneof [pure Nothing, Just . (+ 1) . abs <$> genValid],
             StringSchema <$> genValid,
-            NumberSchema <$> genValid,
-            ArraySchema <$> resize (n - 1) genValid,
+            NumberSchema <$> genValid <*> oneof [pure Nothing, Just <$> choose (-20, 20)],
+            ArraySchema <$> genValid <*> resize (n - 1) genValid,
             MapSchema <$> resize (n - 1) genValid,
+            NotSchema <$> resize (n - 1) genValid,
             (ObjectSchema <$> resize (n - 1) genValid) `suchThat` isValid,
             ValueSchema <$> genValid,
             do
@@ -223,6 +231,12 @@ instance GenValid JSONSchema where
             do
               (a, b) <- genSplit (n - 1)
               (CommentSchema <$> resize a genValid <*> resize b genValid) `suchThat` isValid,
+            do
+              (a, b) <- genSplit (n - 1)
+              TitleSchema <$> resize a genValid <*> resize b genValid,
+            do
+              (a, b) <- genSplit (n - 1)
+              ExampleSchema <$> resize a genValid <*> resize b genValid,
             RefSchema <$> genValid,
             do
               (a, b) <- genSplit (n - 1)
@@ -247,10 +261,6 @@ instance GenValid ObjectSchema where
           ]
 
 instance (GenValid a) => GenValid (Bounds a) where
-  genValid = genValidStructurallyWithoutExtraChecking
-  shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
-
-instance GenValid StringBounds where
   genValid = genValidStructurallyWithoutExtraChecking
   shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
 
@@ -306,40 +316,58 @@ jsonSchemaSpec ::
   ) =>
   FilePath ->
   Spec
-jsonSchemaSpec filePath =
+jsonSchemaSpec = jsonSchemaSpecVia (codec @a) (const False)
+
+-- | Like 'jsonSchemaSpec', for a codec, without checking the values that the
+-- predicate holds for.
+jsonSchemaSpecVia ::
+  forall a.
+  ( Show a,
+    Typeable a,
+    GenValid a
+  ) =>
+  JSONCodec a ->
+  (a -> Bool) ->
+  FilePath ->
+  Spec
+jsonSchemaSpecVia c skip filePath =
   describe ("jsonSchemaSpec @" <> nameOf @a) $ do
-    jsonSchemaSpec' @a filePath
+    jsonSchemaGoldenSpecVia c filePath
     it "validates all encoded values" $
       forAllValid $ \(a :: a) ->
-        let schema = jsonSchemaViaCodec @a
-            encoded = toJSONViaCodec a
-         in if validateAccordingTo encoded schema
-              then pure ()
-              else
-                expectationFailure $
-                  unlines
-                    [ "Generated value did not pass the JSON Schema validation, but it should have",
-                      unwords
-                        [ "value",
-                          ppShow a
-                        ],
-                      unwords
-                        [ "encoded",
-                          ppShow encoded
-                        ],
-                      unwords
-                        [ "schema",
-                          ppShow schema
-                        ]
-                    ]
+        let schema = jsonSchemaVia c
+            encoded = toJSONVia c a
+         in not (skip a) ==>
+              if validateAccordingTo encoded schema
+                then pure ()
+                else
+                  expectationFailure $
+                    unlines
+                      [ "Generated value did not pass the JSON Schema validation, but it should have",
+                        unwords
+                          [ "value",
+                            ppShow a
+                          ],
+                        unwords
+                          [ "encoded",
+                            ppShow encoded
+                          ],
+                        unwords
+                          [ "schema",
+                            ppShow schema
+                          ]
+                      ]
 
 jsonSchemaSpec' ::
   forall a.
   (HasCodec a) =>
   FilePath ->
   Spec
-jsonSchemaSpec' filePath =
+jsonSchemaSpec' = jsonSchemaGoldenSpecVia (codec @a)
+
+jsonSchemaGoldenSpecVia :: ValueCodec input output -> FilePath -> Spec
+jsonSchemaGoldenSpecVia c filePath =
   it "outputs the same schema as before" $
     pureGoldenJSONFile
       ("test_resources/json-schema/" <> filePath <> ".json")
-      (JSON.toJSON (jsonSchemaViaCodec @a))
+      (JSON.toJSON (jsonSchemaVia c))

@@ -31,9 +31,11 @@ library:
   - containers
   - dlist
   - hashable
+  - integer-logarithms
   - mtl
   - scientific
   - scientific
+  - template-haskell
   - text
   - time
   - unordered-containers

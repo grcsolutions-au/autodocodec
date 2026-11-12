@@ -20,6 +20,9 @@ extra-source-files:
     test_resources/error/bool-error-number.txt
     test_resources/error/bool-error-string.txt
     test_resources/error/char-error-number.txt
+    test_resources/error/double-error-big.txt
+    test_resources/error/double-error-nan.txt
+    test_resources/error/double-error-null.txt
     test_resources/error/either-bool-text-error-array.txt
     test_resources/error/example-error-bool-number.txt
     test_resources/error/example-error-fruit-number.txt
@@ -44,6 +47,11 @@ extra-source-files:
     test_resources/error/word8-error-300.txt
     test_resources/exact-error/bool-error-number.txt
     test_resources/exact-error/bool-error-string.txt
+    test_resources/exact-error/day-error-not-a-date.txt
+    test_resources/exact-error/double-error-big.txt
+    test_resources/exact-error/double-error-nan.txt
+    test_resources/exact-error/double-error-null.txt
+    test_resources/exact-error/either-bool-text-error-neither.txt
     test_resources/exact-error/example-error-context-field.txt
     test_resources/exact-error/example-error-missing-required.txt
     test_resources/exact-error/example-error-string.txt
@@ -84,11 +92,13 @@ extra-source-files:
     test_resources/json-schema/derived.json
     test_resources/json-schema/difftime.json
     test_resources/json-schema/dlist-text.json
+    test_resources/json-schema/double.json
     test_resources/json-schema/dual.json
     test_resources/json-schema/either-bool-text.json
     test_resources/json-schema/either-either-bool-scientific-text.json
     test_resources/json-schema/example.json
     test_resources/json-schema/expression.json
+    test_resources/json-schema/float.json
     test_resources/json-schema/fruit.json
     test_resources/json-schema/identity.json
     test_resources/json-schema/int.json
@@ -97,6 +107,7 @@ extra-source-files:
     test_resources/json-schema/int64.json
     test_resources/json-schema/int8.json
     test_resources/json-schema/integer.json
+    test_resources/json-schema/key-docs.json
     test_resources/json-schema/lazy-text.json
     test_resources/json-schema/legacy-object.json
     test_resources/json-schema/legacy-value.json
@@ -177,12 +188,14 @@ extra-source-files:
     test_resources/nix/options/char-type.nix
     test_resources/nix/options/commented-fields-type.nix
     test_resources/nix/options/const-type.nix
+    test_resources/nix/options/day-field.nix
     test_resources/nix/options/day-type.nix
     test_resources/nix/options/derived-type.nix
     test_resources/nix/options/difftime-type.nix
     test_resources/nix/options/dlist-text-type.nix
     test_resources/nix/options/dnonempty-text-type.nix
     test_resources/nix/options/documented-default-option.nix
+    test_resources/nix/options/double-type.nix
     test_resources/nix/options/dual-type.nix
     test_resources/nix/options/either-bool-text-type.nix
     test_resources/nix/options/either-either-bool-scientific-text-type.nix
@@ -198,6 +211,7 @@ extra-source-files:
     test_resources/nix/options/int64-type.nix
     test_resources/nix/options/int8-type.nix
     test_resources/nix/options/integer-type.nix
+    test_resources/nix/options/key-docs-type.nix
     test_resources/nix/options/lazy-text-type.nix
     test_resources/nix/options/legacy-object-type.nix
     test_resources/nix/options/legacy-value-type.nix
@@ -277,12 +291,15 @@ extra-source-files:
     test_resources/openapi-schema/difftime.json
     test_resources/openapi-schema/dlist-text.json
     test_resources/openapi-schema/dnonempty-text.json
+    test_resources/openapi-schema/documented-named-fields.json
+    test_resources/openapi-schema/double.json
     test_resources/openapi-schema/dual.json
     test_resources/openapi-schema/either-bool-text.json
     test_resources/openapi-schema/either-either-bool-scientific-text.json
     test_resources/openapi-schema/either-void-bool.json
     test_resources/openapi-schema/example.json
     test_resources/openapi-schema/expression.json
+    test_resources/openapi-schema/float.json
     test_resources/openapi-schema/fruit.json
     test_resources/openapi-schema/identity.json
     test_resources/openapi-schema/int.json
@@ -291,6 +308,7 @@ extra-source-files:
     test_resources/openapi-schema/int64.json
     test_resources/openapi-schema/int8.json
     test_resources/openapi-schema/integer.json
+    test_resources/openapi-schema/key-docs.json
     test_resources/openapi-schema/lazy-text.json
     test_resources/openapi-schema/legacy-object.json
     test_resources/openapi-schema/legacy-value.json
@@ -341,12 +359,14 @@ extra-source-files:
     test_resources/show-codec/derived.txt
     test_resources/show-codec/dlist-text.txt
     test_resources/show-codec/dnonempty-text.txt
+    test_resources/show-codec/double.txt
     test_resources/show-codec/dual.txt
     test_resources/show-codec/either-bool-text.txt
     test_resources/show-codec/either-either-bool-scientific-text.txt
     test_resources/show-codec/either-void-bool.txt
     test_resources/show-codec/example.txt
     test_resources/show-codec/expression.txt
+    test_resources/show-codec/float.txt
     test_resources/show-codec/fruit.txt
     test_resources/show-codec/identity.txt
     test_resources/show-codec/int.txt
@@ -406,12 +426,15 @@ extra-source-files:
     test_resources/swagger-schema/difftime.json
     test_resources/swagger-schema/dlist-text.json
     test_resources/swagger-schema/dnonempty-text.json
+    test_resources/swagger-schema/documented-named-fields.json
+    test_resources/swagger-schema/double.json
     test_resources/swagger-schema/dual.json
     test_resources/swagger-schema/either-bool-text.json
     test_resources/swagger-schema/either-either-bool-scientific-text.json
     test_resources/swagger-schema/either-void-bool.json
     test_resources/swagger-schema/example.json
     test_resources/swagger-schema/expression.json
+    test_resources/swagger-schema/float.json
     test_resources/swagger-schema/fruit.json
     test_resources/swagger-schema/identity.json
     test_resources/swagger-schema/int.json
@@ -420,6 +443,7 @@ extra-source-files:
     test_resources/swagger-schema/int64.json
     test_resources/swagger-schema/int8.json
     test_resources/swagger-schema/integer.json
+    test_resources/swagger-schema/key-docs.json
     test_resources/swagger-schema/lazy-text.json
     test_resources/swagger-schema/legacy-object.json
     test_resources/swagger-schema/legacy-value.json
@@ -489,11 +513,13 @@ extra-source-files:
     test_resources/yaml-schema-plain/day.txt
     test_resources/yaml-schema-plain/derived.txt
     test_resources/yaml-schema-plain/difftime.txt
+    test_resources/yaml-schema-plain/double.txt
     test_resources/yaml-schema-plain/either-bool-text.txt
     test_resources/yaml-schema-plain/either-either-bool-scientific-text.txt
     test_resources/yaml-schema-plain/either-void-bool.txt
     test_resources/yaml-schema-plain/example.txt
     test_resources/yaml-schema-plain/expression.txt
+    test_resources/yaml-schema-plain/float.txt
     test_resources/yaml-schema-plain/fruit.txt
     test_resources/yaml-schema-plain/int.txt
     test_resources/yaml-schema-plain/int16.txt
@@ -501,6 +527,7 @@ extra-source-files:
     test_resources/yaml-schema-plain/int64.txt
     test_resources/yaml-schema-plain/int8.txt
     test_resources/yaml-schema-plain/integer.txt
+    test_resources/yaml-schema-plain/key-docs.txt
     test_resources/yaml-schema-plain/lazy-text.txt
     test_resources/yaml-schema-plain/legacy-object.txt
     test_resources/yaml-schema-plain/legacy-value.txt
@@ -546,11 +573,13 @@ extra-source-files:
     test_resources/yaml-schema/day.txt
     test_resources/yaml-schema/derived.txt
     test_resources/yaml-schema/difftime.txt
+    test_resources/yaml-schema/double.txt
     test_resources/yaml-schema/either-bool-text.txt
     test_resources/yaml-schema/either-either-bool-scientific-text.txt
     test_resources/yaml-schema/either-void-bool.txt
     test_resources/yaml-schema/example.txt
     test_resources/yaml-schema/expression.txt
+    test_resources/yaml-schema/float.txt
     test_resources/yaml-schema/fruit.txt
     test_resources/yaml-schema/int.txt
     test_resources/yaml-schema/int16.txt
@@ -558,6 +587,7 @@ extra-source-files:
     test_resources/yaml-schema/int64.txt
     test_resources/yaml-schema/int8.txt
     test_resources/yaml-schema/integer.txt
+    test_resources/yaml-schema/key-docs.txt
     test_resources/yaml-schema/lazy-text.txt
     test_resources/yaml-schema/legacy-object.txt
     test_resources/yaml-schema/legacy-value.txt
@@ -645,8 +675,10 @@ test-suite autodocodec-api-usage-test
       Autodocodec.Aeson.SchemaSpec
       Autodocodec.AesonSpec
       Autodocodec.CodecSpec
+      Autodocodec.DocumentSpec
       Autodocodec.ExactSpec
       Autodocodec.FormUrlEncodedSpec
+      Autodocodec.IntegerExtremes
       Autodocodec.MultipartSpec
       Autodocodec.Nix.ExpressionSpec
       Autodocodec.Nix.OptionsSpec
@@ -654,6 +686,7 @@ test-suite autodocodec-api-usage-test
       Autodocodec.OpenAPISpec
       Autodocodec.ShowSpec
       Autodocodec.SwaggerSpec
+      Autodocodec.TestJSON
       Autodocodec.Yaml.SchemaSpec
       Autodocodec.YamlSpec
       Paths_autodocodec_api_usage
@@ -699,6 +732,7 @@ test-suite autodocodec-api-usage-test
     , swagger2
     , sydtest
     , sydtest-aeson
+    , template-haskell
     , text
     , time
     , unordered-containers

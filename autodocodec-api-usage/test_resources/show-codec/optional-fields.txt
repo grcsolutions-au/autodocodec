@@ -1,6 +1,7 @@
-ObjectOfCodec
-  (Just "OptionalFields")
-  (ApCodec
+ReferenceCodec
+  "OptionalFields"
+  (ObjectOfCodec
+     (Just "OptionalFields")
      (ApCodec
         (ApCodec
            (ApCodec
@@ -8,153 +9,153 @@ ObjectOfCodec
                  (ApCodec
                     (ApCodec
                        (ApCodec
+                          (ApCodec
+                             (BimapCodec
+                                _
+                                _
+                                (OptionalKeyCodec
+                                   "optional"
+                                   mempty
+                                   (StringCodec
+                                      Nothing
+                                      (StringTypePlain
+                                         PlainStringTypeText
+                                         Bounds
+                                           { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             (BimapCodec
+                                _
+                                _
+                                (OptionalKeyCodec
+                                   "optional-or-null"
+                                   mempty
+                                   (BimapCodec
+                                      _
+                                      _
+                                      (EitherCodec
+                                         PossiblyJointUnion
+                                         (NullCodec Nothing)
+                                         (StringCodec
+                                            Nothing
+                                            (StringTypePlain
+                                               PlainStringTypeText
+                                               Bounds
+                                                 { boundsLower = Nothing
+                                                 , boundsUpper = Nothing
+                                                 })))))))
                           (BimapCodec
                              _
                              _
                              (OptionalKeyCodec
-                                "optional"
-                                Nothing
-                                (StringCodec
-                                   Nothing
-                                   StringBounds
-                                     { stringBoundsMinLength = Nothing
-                                     , stringBoundsMaxLength = Nothing
-                                     })))
-                          (BimapCodec
-                             _
-                             _
-                             (OptionalKeyCodec
-                                "optional-or-null"
-                                Nothing
+                                "optional-or-null-with"
+                                mempty
                                 (BimapCodec
                                    _
                                    _
                                    (EitherCodec
                                       PossiblyJointUnion
-                                      NullCodec
+                                      (NullCodec Nothing)
                                       (StringCodec
                                          Nothing
-                                         StringBounds
-                                           { stringBoundsMinLength = Nothing
-                                           , stringBoundsMaxLength = Nothing
-                                           }))))))
+                                         (StringTypePlain
+                                            PlainStringTypeText
+                                            Bounds
+                                              { boundsLower = Nothing
+                                              , boundsUpper = Nothing
+                                              })))))))
                        (BimapCodec
                           _
                           _
-                          (OptionalKeyCodec
-                             "optional-or-null-with"
-                             Nothing
-                             (BimapCodec
-                                _
-                                _
-                                (EitherCodec
-                                   PossiblyJointUnion
-                                   NullCodec
-                                   (StringCodec
-                                      Nothing
-                                      StringBounds
-                                        { stringBoundsMinLength = Nothing
-                                        , stringBoundsMaxLength = Nothing
-                                        }))))))
+                          (OptionalKeyWithDefaultCodec
+                             "with-default"
+                             (StringCodec
+                                Nothing
+                                (StringTypePlain
+                                   PlainStringTypeText
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                             _
+                             mempty)))
                     (BimapCodec
                        _
                        _
                        (OptionalKeyWithDefaultCodec
-                          "with-default"
-                          (StringCodec
-                             Nothing
-                             StringBounds
-                               { stringBoundsMinLength = Nothing
-                               , stringBoundsMaxLength = Nothing
-                               })
+                          "or-null-with-default"
+                          (BimapCodec
+                             _
+                             _
+                             (EitherCodec
+                                PossiblyJointUnion
+                                (NullCodec Nothing)
+                                (StringCodec
+                                   Nothing
+                                   (StringTypePlain
+                                      PlainStringTypeText
+                                      Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                           _
-                          Nothing)))
+                          (Docs [ "an or-null field with a default" ] Nothing Nothing))))
                  (BimapCodec
                     _
                     _
                     (OptionalKeyWithDefaultCodec
-                       "or-null-with-default"
+                       "or-null-with-default-undocumented"
                        (BimapCodec
                           _
                           _
                           (EitherCodec
                              PossiblyJointUnion
-                             NullCodec
+                             (NullCodec Nothing)
                              (StringCodec
                                 Nothing
-                                StringBounds
-                                  { stringBoundsMinLength = Nothing
-                                  , stringBoundsMaxLength = Nothing
-                                  })))
+                                (StringTypePlain
+                                   PlainStringTypeText
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                        _
-                       (Just "an or-null field with a default"))))
+                       mempty)))
               (BimapCodec
                  _
                  _
-                 (OptionalKeyWithDefaultCodec
-                    "or-null-with-default-undocumented"
-                    (BimapCodec
-                       _
-                       _
-                       (EitherCodec
-                          PossiblyJointUnion
-                          NullCodec
-                          (StringCodec
-                             Nothing
-                             StringBounds
-                               { stringBoundsMinLength = Nothing
-                               , stringBoundsMaxLength = Nothing
-                               })))
+                 (OptionalKeyWithOmittedDefaultCodec
+                    "with-omitted-default"
+                    (StringCodec
+                       Nothing
+                       (StringTypePlain
+                          PlainStringTypeText
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
                     _
-                    Nothing)))
+                    mempty)))
            (BimapCodec
               _
               _
               (OptionalKeyWithOmittedDefaultCodec
-                 "with-omitted-default"
-                 (StringCodec
-                    Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      })
+                 "or-null-with-omitted-default"
+                 (BimapCodec
+                    _
+                    _
+                    (EitherCodec
+                       PossiblyJointUnion
+                       (NullCodec Nothing)
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                  _
-                 Nothing)))
+                 (Docs
+                    [ "an or-null field with an omitted default" ] Nothing Nothing))))
         (BimapCodec
            _
            _
            (OptionalKeyWithOmittedDefaultCodec
-              "or-null-with-omitted-default"
+              "or-null-with-omitted-default-undocumented"
               (BimapCodec
                  _
                  _
                  (EitherCodec
                     PossiblyJointUnion
-                    NullCodec
+                    (NullCodec Nothing)
                     (StringCodec
                        Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         })))
+                       (StringTypePlain
+                          PlainStringTypeText
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
               _
-              (Just "an or-null field with an omitted default"))))
-     (BimapCodec
-        _
-        _
-        (OptionalKeyWithOmittedDefaultCodec
-           "or-null-with-omitted-default-undocumented"
-           (BimapCodec
-              _
-              _
-              (EitherCodec
-                 PossiblyJointUnion
-                 NullCodec
-                 (StringCodec
-                    Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      })))
-           _
-           Nothing)))
+              mempty))))

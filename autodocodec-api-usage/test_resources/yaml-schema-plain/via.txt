@@ -1,4 +1,5 @@
-# Via
+ref: Via
+def: Via
 one: # required
   # first field
   <string>

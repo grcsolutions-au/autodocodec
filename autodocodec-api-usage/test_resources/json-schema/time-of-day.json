@@ -1,4 +1,11 @@
 {
-    "$comment": "TimeOfDay",
-    "type": "string"
+    "$defs": {
+        "TimeOfDay": {
+            "examples": [
+                "12:33:15"
+            ],
+            "type": "string"
+        }
+    },
+    "$ref": "#/$defs/TimeOfDay"
 }

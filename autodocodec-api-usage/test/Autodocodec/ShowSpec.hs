@@ -45,6 +45,8 @@ spec = do
   showCodecSpec @String "string"
   showCodecSpec @StringWithBounds "string-with-bounds"
   showCodecSpec @Scientific "scientific"
+  showCodecSpecVia doubleCodec "double"
+  showCodecSpecVia floatCodec "float"
   showCodecSpec @JSON.Object "object"
   showCodecSpec @JSON.Value "value"
   showCodecSpec @Int "int"
@@ -106,11 +108,15 @@ showCodecSpec ::
   ) =>
   FilePath ->
   Spec
-showCodecSpec filePath =
+showCodecSpec = showCodecSpecVia (codec @a)
+
+-- | Like 'showCodecSpec', for a codec of a type that has no 'HasCodec' instance.
+showCodecSpecVia :: forall a. (Typeable a) => JSONCodec a -> FilePath -> Spec
+showCodecSpecVia c filePath =
   describe ("showCodecSpec " <> nameOf @a)
     $ it "outputs the same shown codec information as before"
     $ pureGoldenStringFile
       ("test_resources/show-codec/" <> filePath <> ".txt")
-    $ case Pretty.parseValue (showCodecABit (codec @a)) of
+    $ case Pretty.parseValue (showCodecABit c) of
       Nothing -> "Error parsing value"
       Just v -> Pretty.valToStr v

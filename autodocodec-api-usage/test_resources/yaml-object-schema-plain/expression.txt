@@ -1,25 +1,10 @@
 # one of
-[ left: # required
-    def: Expression
-    # Expression
-    # one of
-    [ left: # required
-        ref: Expression
-      right: # required
-        ref: Expression
-      type: # required
-        product
-    , left: # required
-        ref: Expression
-      right: # required
-        ref: Expression
-      type: # required
-        sum
-    , value: # required
-        <integer> # 64 bit signed integer
-      type: # required
-        literal
-    ]
+[ value: # required
+    <integer> # 64 bit signed integer
+  type: # required
+    literal
+, left: # required
+    ref: Expression
   right: # required
     ref: Expression
   type: # required
@@ -30,8 +15,23 @@
     ref: Expression
   type: # required
     sum
-, value: # required
+]
+def: Expression
+# one of
+[ value: # required
     <integer> # 64 bit signed integer
   type: # required
     literal
+, left: # required
+    ref: Expression
+  right: # required
+    ref: Expression
+  type: # required
+    product
+, left: # required
+    ref: Expression
+  right: # required
+    ref: Expression
+  type: # required
+    sum
 ]

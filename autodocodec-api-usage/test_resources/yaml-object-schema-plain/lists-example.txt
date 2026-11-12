@@ -8,7 +8,9 @@ possibly-empty-with-default: # optional
   - <integer> # 64 bit signed integer
 required-non-empty: # required
   # required non-empty list
+  # at least 1 item
   - <string>
 optional-non-empty: # optional
   # optional non-empty list
+  # at least 1 item
   - <string>

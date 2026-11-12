@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+* A `VoidCodec`, like that of `Void`, has the option type `lib.types.enum []`,
+  which accepts no value, instead of `lib.types.unspecified`.
+* Numbers are rendered as literals that Nix parses, with `nixNumber`: an
+  integer that fits a Nix integer literal is one, and any other number is a
+  float with a decimal point, like `1.0e+21` or `9223372036854775808.0`.
+  A number outside the range of a 64 bit floating point number, like `1e400`,
+  renders to a float that Nix refuses to parse.
+  Numbers with a huge exponent used to be rendered with all of their digits.
+
+### Changed
+
+* A `named` codec, and so every named object, is now rendered as its type,
+  instead of `lib.types.anything`.  Only a codec that refers to itself is
+  still `lib.types.anything` where it does.
+* The `optionExample` of a field's option is the example on its key, from
+  `withKeyExample`, or else the example on its codec, found the same way as
+  its comments.
+
 ## [0.3.0.0] - 2026-11-16
 
 ### Added

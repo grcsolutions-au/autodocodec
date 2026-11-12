@@ -1,1 +1,1 @@
-<number>
+<number> # multiple of 1.0e-12

@@ -15,6 +15,35 @@
                 "name"
             ],
             "type": "object"
+        },
+        "Maiar": {
+            "properties": {
+                "name": {
+                    "description": "Name of the Maiar",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "type": "object"
+        },
+        "Valar": {
+            "properties": {
+                "domain": {
+                    "description": "Domain which the Valar rules over",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name of the Valar",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "domain",
+                "name"
+            ],
+            "type": "object"
         }
     },
     "info": {

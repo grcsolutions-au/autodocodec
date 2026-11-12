@@ -10,10 +10,9 @@ BimapCodec
            "Apple"
            (StringCodec
               Nothing
-              StringBounds
-                { stringBoundsMinLength = Nothing
-                , stringBoundsMaxLength = Nothing
-                })))
+              (StringTypePlain
+                 PlainStringTypeText
+                 Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
      (BimapCodec
         _
         _
@@ -26,10 +25,9 @@ BimapCodec
                  "Orange"
                  (StringCodec
                     Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      })))
+                    (StringTypePlain
+                       PlainStringTypeText
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
            (BimapCodec
               _
               _
@@ -42,10 +40,9 @@ BimapCodec
                        "Banana"
                        (StringCodec
                           Nothing
-                          StringBounds
-                            { stringBoundsMinLength = Nothing
-                            , stringBoundsMaxLength = Nothing
-                            })))
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                  (BimapCodec
                     _
                     _
@@ -53,7 +50,6 @@ BimapCodec
                        "Melon"
                        (StringCodec
                           Nothing
-                          StringBounds
-                            { stringBoundsMinLength = Nothing
-                            , stringBoundsMaxLength = Nothing
-                            }))))))))
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))))

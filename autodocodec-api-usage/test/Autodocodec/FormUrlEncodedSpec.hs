@@ -8,9 +8,11 @@ module Autodocodec.FormUrlEncodedSpec (spec) where
 
 import Autodocodec
 import Autodocodec.FormUrlEncoded
+import Autodocodec.IntegerExtremes
 import Autodocodec.Usage
 import Data.Bifunctor (first)
 import Data.Data
+import Data.Either (isLeft)
 import qualified Data.HashMap.Strict as HashMap
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Text as T
@@ -50,6 +52,24 @@ spec = do
           Either String Via
       )
         `shouldBe` Left "Failed to parse key \"one\": expected exactly one value, found 2."
+    it "checks the length bounds of a string" $ do
+      let boundedCodec :: ObjectCodec String String
+          boundedCodec = requiredFieldWith' "k" (stringWithBoundsCodec (Bounds Nothing (Just 2)))
+      fromFormVia boundedCodec (Form (HashMap.singleton "k" ["ab"])) `shouldBe` Right "ab"
+      fromFormVia boundedCodec (Form (HashMap.singleton "k" ["abc"])) `shouldSatisfy` isLeft
+
+  describe "numbers" $ do
+    let doubleField :: ObjectCodec Double Double
+        doubleField = requiredFieldWith' "k" doubleCodec
+        encoded d = toFormVia doubleField d
+    it "writes a number in its canonical form" $
+      map encoded [1, 1.5, 0 / 0]
+        `shouldBe` map (Form . HashMap.singleton "k" . pure) ["1", "1.5", "NaN"]
+    it "reads back the numbers it writes" $
+      map (fromFormVia doubleField . encoded) [1, 1.5] `shouldBe` [Right 1, Right 1.5]
+    it "writes every integer type in decimal" $
+      integerExtremes (toFormVia (requiredFieldWith' "k" codec))
+        `shouldBe` integerExtremes (\a -> Form (HashMap.singleton "k" [T.pack (show a)]))
 
   describe "formDecodeSettingEmptyValue" $ do
     -- Both fields present, both empty: one required, one optional.

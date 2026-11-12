@@ -1,0 +1,1 @@
+<number> # 32 bit floating point number

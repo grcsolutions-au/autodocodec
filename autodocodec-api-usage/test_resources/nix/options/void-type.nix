@@ -1,2 +1,2 @@
 { lib }:
-lib.types.unspecified
+lib.types.enum []

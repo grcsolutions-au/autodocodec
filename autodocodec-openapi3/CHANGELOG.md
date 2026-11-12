@@ -1,5 +1,72 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+* A `VoidCodec`, like that of `Void`, is documented as matching no value,
+  with `not: {}`.
+* Support for `Docs`: titles and examples are added to the generated
+  schemas, as well as descriptions.
+* The `multipleOf` of a `ScientificTypeIntegral` is added to the generated schemas as
+  `multipleOf`, and so is the minimum exponent of a `ScientificTypeScientific`, as a power
+  of ten.
+  `ArrayBounds` are added as `minItems` and `maxItems`.
+* `Double` and `Float` codecs are documented with the formats `double` and
+  `float`, using `openAPINumberFormat`, as the `openapi3` library does.
+* The format of a time `StringType` is added to the generated schemas as
+  `format`, using `openAPIStringFormat`, when OpenAPI 3.0 defines one.
+  OpenAPI 3.0 defines two time formats, `date` and `date-time`, so the time
+  types are documented like this:
+  * `Day` is a `date` and `ZonedTime` is a `date-time`, as in the `openapi3`
+    library.
+  * `UTCTime` is a `date-time`, because aeson writes it with a `Z` offset and
+    parses any offset.
+    The `openapi3` library gives it the format `yyyy-mm-ddThh:MM:ssZ`, which
+    tools don't recognise.
+  * `LocalTime` and `TimeOfDay` have no format, because they have no offset,
+    which a `date-time` must have.
+    The `openapi3` library gives them `yyyy-mm-ddThh:MM:ss` and `hh:MM:ss`.
+    Their schemas still have their name and an example.
+
+### Changed
+
+* `declareSpecificNamedSchemaRef` now returns a `Referenced Schema` instead of a
+  `Referenced NamedSchema`.
+  An inline result never had a name, and a `$ref` only keeps the name as its
+  reference, so the `NamedSchema` carried nothing that the `Schema` doesn't.
+* Schemas are now made from `documentCodec` from `autodocodec`, instead of by
+  walking the codec here.
+  The schemas haven't changed, apart from the changes below.
+* The title and example of a field, from `withKeyTitle` and
+  `withKeyExample`, are added to the field's schema.
+* Every named schema of a codec is declared once, including the codec's own
+  if it has a name, and every use of a named schema is a `$ref` to it.
+  `declareNamedSchemaVia` used to leave the codec's own schema for its caller
+  to declare, as the `openapi3` library's instances do.  Callers that declare
+  it, like `declareSchemaRef`, give the same result as before.
+* A choice of a union that has a named schema is a `$ref` in its `oneOf` or
+  `anyOf`, instead of a copy of the schema.
+* A nullable value whose type has a named schema, like `maybeCodec` of a named
+  codec, is an `allOf` around the `$ref`, which can be `nullable`:
+  `{"allOf": [{"$ref": ...}], "nullable": true}`.  It used to be a nullable
+  copy of the schema.
+* The choices of a `discriminatedUnionCodec` and its discriminator `mapping` are in the order of their
+  discriminator values, instead of the order of a `HashMap`.
+
+### Fixed
+
+* The documentation and default value of an object field whose type has a named
+  schema are no longer dropped.
+  Such a field's schema is a `$ref` to a definition that every use of the type
+  shares, and OpenAPI 3.0 ignores anything next to a `$ref`, so they are put on an
+  `allOf` around the `$ref` instead: `{"allOf": [{"$ref": ...}], "description": ...}`.
+  Fields without documentation or a default, and fields of types without a name,
+  are documented as before.
+* A choice of a union that is itself a union or an enum is only combined
+  with the other choices when it has nothing else: its docs and `nullable`
+  used to be dropped.
+
 ## [0.3.0.2] - 2026-07-14
 
 ### Changed

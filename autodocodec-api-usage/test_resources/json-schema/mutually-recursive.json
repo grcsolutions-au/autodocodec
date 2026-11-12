@@ -1,22 +1,22 @@
 {
     "$defs": {
         "MutuallyRecursiveA": {
-            "$comment": "MutuallyRecursiveA",
             "properties": {
                 "relationshipToB": {
-                    "$comment": "\nMutuallyRecursiveB",
-                    "properties": {
-                        "relationshipToA": {
-                            "$comment": "",
-                            "$ref": "#/$defs/MutuallyRecursiveA"
-                        }
-                    },
-                    "type": "object"
+                    "$ref": "#/$defs/MutuallyRecursiveB"
                 }
             },
             "required": [
                 "relationshipToB"
             ],
+            "type": "object"
+        },
+        "MutuallyRecursiveB": {
+            "properties": {
+                "relationshipToA": {
+                    "$ref": "#/$defs/MutuallyRecursiveA"
+                }
+            },
             "type": "object"
         }
     },

@@ -1,1 +1,1 @@
-<integer>0 or more
+<integer> # 0 or more

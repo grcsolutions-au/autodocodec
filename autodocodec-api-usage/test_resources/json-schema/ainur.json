@@ -1,7 +1,18 @@
 {
-    "anyOf": [
-        {
-            "$comment": "Valar",
+    "$defs": {
+        "Maiar": {
+            "properties": {
+                "name": {
+                    "$comment": "Name of the Maiar",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "type": "object"
+        },
+        "Valar": {
             "properties": {
                 "domain": {
                     "$comment": "Domain which the Valar rules over",
@@ -17,19 +28,14 @@
                 "domain"
             ],
             "type": "object"
+        }
+    },
+    "anyOf": [
+        {
+            "$ref": "#/$defs/Valar"
         },
         {
-            "$comment": "Maiar",
-            "properties": {
-                "name": {
-                    "$comment": "Name of the Maiar",
-                    "type": "string"
-                }
-            },
-            "required": [
-                "name"
-            ],
-            "type": "object"
+            "$ref": "#/$defs/Maiar"
         }
     ]
 }

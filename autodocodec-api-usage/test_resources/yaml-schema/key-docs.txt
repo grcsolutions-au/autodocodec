@@ -1,0 +1,12 @@
+[36mref: KeyDocs[m
+[36mdef: KeyDocs[m
+[37mstart[m: # [31mrequired[m
+  # the first night
+  # title: [32mStart date[m
+  # example: [35m2024-01-01[m
+  [33m<string>[m
+[37mnights[m: # [34moptional[m
+  # how many nights
+  # title: [32mNights[m
+  # example: [35m3[m
+  [33m<integer>[m # [32m64 bit signed integer[m

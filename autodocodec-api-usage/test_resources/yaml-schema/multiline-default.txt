@@ -1,13 +1,15 @@
-# MultilineDefault
+[36mref: MultilineDefault[m
+[36mdef: MultilineDefault[m
 [37mvalue[m: # [34moptional[m
   # default: 
   #   [35mone: foo[m
   #   [35mtwo: bar[m
   # a field with a multi-line default value
-  # Via
-  [37mone[m: # [31mrequired[m
-    # first field
-    [33m<string>[m
-  [37mtwo[m: # [31mrequired[m
-    # second field
-    [33m<string>[m
+  [36mref: Via[m
+[36mdef: Via[m
+[37mone[m: # [31mrequired[m
+  # first field
+  [33m<string>[m
+[37mtwo[m: # [31mrequired[m
+  # second field
+  [33m<string>[m

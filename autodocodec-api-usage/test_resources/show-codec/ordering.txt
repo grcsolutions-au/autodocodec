@@ -10,10 +10,9 @@ BimapCodec
            "LT"
            (StringCodec
               Nothing
-              StringBounds
-                { stringBoundsMinLength = Nothing
-                , stringBoundsMaxLength = Nothing
-                })))
+              (StringTypePlain
+                 PlainStringTypeText
+                 Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
      (BimapCodec
         _
         _
@@ -26,10 +25,9 @@ BimapCodec
                  "EQ"
                  (StringCodec
                     Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      })))
+                    (StringTypePlain
+                       PlainStringTypeText
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
            (BimapCodec
               _
               _
@@ -37,7 +35,6 @@ BimapCodec
                  "GT"
                  (StringCodec
                     Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      }))))))
+                    (StringTypePlain
+                       PlainStringTypeText
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))

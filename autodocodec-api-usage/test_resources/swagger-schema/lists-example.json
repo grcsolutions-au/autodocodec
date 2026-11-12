@@ -1,16 +1,17 @@
 {
     "definitions": {
         "ListsExample": {
-            "default": [],
             "properties": {
                 "optional-non-empty": {
                     "description": "optional non-empty list",
                     "items": {
                         "type": "string"
                     },
+                    "minItems": 1,
                     "type": "array"
                 },
                 "possibly-empty-with-default": {
+                    "default": [],
                     "description": "possibly empty list with default empty list",
                     "items": {
                         "maximum": 9223372036854775807,
@@ -20,6 +21,7 @@
                     "type": "array"
                 },
                 "possibly-empty-with-omitted-default": {
+                    "default": [],
                     "description": "possibly empty list with omitted default empty list",
                     "items": {
                         "maximum": 9223372036854775807,
@@ -33,6 +35,7 @@
                     "items": {
                         "type": "string"
                     },
+                    "minItems": 1,
                     "type": "array"
                 }
             },

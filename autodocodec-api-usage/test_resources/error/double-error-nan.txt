@@ -1,0 +1,1 @@
+Error in $: "NaN" isn't allowed for this Double

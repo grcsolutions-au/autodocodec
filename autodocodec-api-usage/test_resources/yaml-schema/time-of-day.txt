@@ -1,2 +1,4 @@
-# TimeOfDay
-[33m<string>[m
+[36mref: TimeOfDay[m
+[36mdef: TimeOfDay[m
+# example: [35m12:33:15[m
+[33m<string>[m # [32mtime of day[m

@@ -5,18 +5,17 @@ ReferenceCodec
      _
      (EitherCodec
         PossiblyJointUnion
-        (CommentCodec
-           "base case"
-           (BimapCodec
-              _
-              _
-              (IntegerCodec
-                 Nothing
-                 Bounds
-                   { boundsLower = Just (-9223372036854775808)
-                   , boundsUpper = Just 9223372036854775807
-                   })))
-        (ObjectOfCodec
-           (Just "Recurse")
-           (RequiredKeyCodec
-              "recurse" (Just "recursive case") (ReferenceCodec "recursive")))))
+        (NumberCodec
+           (Docs [ "base case" ] Nothing Nothing)
+           Nothing
+           (NumberTypeIsScientific
+              (ScientificTypeIntegral IntegralTypeInt Nothing)
+              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+        (ReferenceCodec
+           "Recurse"
+           (ObjectOfCodec
+              (Just "Recurse")
+              (RequiredKeyCodec
+                 "recurse"
+                 (Docs [ "recursive case" ] Nothing Nothing)
+                 (ReferenceCodec "recursive"))))))

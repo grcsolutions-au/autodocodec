@@ -1,4 +1,11 @@
 {
-    "$comment": "Day",
-    "type": "string"
+    "$defs": {
+        "Day": {
+            "examples": [
+                "2016-07-22"
+            ],
+            "type": "string"
+        }
+    },
+    "$ref": "#/$defs/Day"
 }

@@ -27,7 +27,6 @@ import Control.Monad.State
 import Data.Aeson (FromJSON (..), ToJSON (..))
 import qualified Data.Aeson as JSON
 import qualified Data.Aeson.Types as JSON
-import Data.Foldable
 import qualified Data.HashMap.Strict as HM
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
@@ -54,12 +53,17 @@ import GHC.Generics (Generic)
 -- NOTE: This schema roundtrips to JSON, but it cannot expres everything that a fully-featured json-schema may be able to express.
 data JSONSchema
   = AnySchema
+  | -- | Not the given schema: @{"not": s}@.  @NotSchema AnySchema@ matches
+    -- no value.
+    NotSchema !JSONSchema
   | NullSchema
   | BoolSchema
   | StringSchema !StringBounds
-  | IntegerSchema !(Bounds Integer)
-  | NumberSchema !(Bounds Scientific)
-  | ArraySchema !JSONSchema
+  | -- | An integer, with its bounds and the number it must be a multiple of, if any
+    IntegerSchema !(Bounds Integer) !(Maybe Integer)
+  | -- | A number, with its bounds and the power of ten it must be a multiple of: see 'NumberCodec'
+    NumberSchema !(Bounds Scientific) !(Maybe Int)
+  | ArraySchema !ArrayBounds !JSONSchema
   | MapSchema !JSONSchema
   | -- | This needs to be a list because keys should stay in their original ordering.
     ObjectSchema !ObjectSchema
@@ -67,6 +71,10 @@ data JSONSchema
   | AnyOfSchema !(NonEmpty JSONSchema)
   | OneOfSchema !(NonEmpty JSONSchema)
   | CommentSchema !Text !JSONSchema
+  | -- | A schema with a @title@
+    TitleSchema !Text !JSONSchema
+  | -- | A schema with an example value, output as a one-element @examples@
+    ExampleSchema !JSON.Value !JSONSchema
   | RefSchema !Text
   | WithDefSchema !(Map Text JSONSchema) !JSONSchema
   deriving (Show, Eq, Ord, Generic)
@@ -81,6 +89,7 @@ instance Validity JSONSchema where
         case js of
           AnyOfSchema cs -> declare "there are 2 of more choices" $ length cs >= 2
           OneOfSchema cs -> declare "there are 2 of more choices" $ length cs >= 2
+          IntegerSchema _ mm -> declare "the multipleOf isn't 0" $ mm /= Just 0
           _ -> valid
       ]
 
@@ -90,29 +99,39 @@ instance ToJSON JSONSchema where
       go :: JSONSchema -> [JSON.Pair]
       go = \case
         AnySchema -> []
+        NotSchema s -> ["not" JSON..= s]
         NullSchema -> ["type" JSON..= ("null" :: Text)]
         BoolSchema -> ["type" JSON..= ("boolean" :: Text)]
-        StringSchema StringBounds {..} ->
+        -- The format of a time type isn't output: none of them is written
+        -- down for JSON Schema yet.
+        StringSchema sb ->
           catMaybes
             [ Just ("type" JSON..= ("string" :: Text)),
-              ("maxLength" JSON..=) <$> stringBoundsMaxLength,
-              ("minLength" JSON..=) <$> stringBoundsMinLength
+              ("maxLength" JSON..=) <$> boundsUpper sb,
+              ("minLength" JSON..=) <$> boundsLower sb
             ]
-        IntegerSchema Bounds {..} ->
+        IntegerSchema Bounds {..} mm ->
           catMaybes
             [ Just ("type" JSON..= ("integer" :: Text)),
               ("minimum" JSON..=) <$> boundsLower,
-              ("maximum" JSON..=) <$> boundsUpper
+              ("maximum" JSON..=) <$> boundsUpper,
+              ("multipleOf" JSON..=) . abs <$> mm
             ]
-        NumberSchema Bounds {..} ->
+        NumberSchema Bounds {..} e ->
           catMaybes
             [ Just ("type" JSON..= ("number" :: Text)),
               ("minimum" JSON..=) <$> boundsLower,
-              ("maximum" JSON..=) <$> boundsUpper
+              ("maximum" JSON..=) <$> boundsUpper,
+              ("multipleOf" JSON..=) <$> minimumExponentMultipleOf e
             ]
-        ArraySchema s ->
+        ArraySchema ab s ->
           let itemSchemaVal = go s
-           in ["type" JSON..= ("array" :: Text), ("items", JSON.object itemSchemaVal)]
+           in catMaybes
+                [ Just ("type" JSON..= ("array" :: Text)),
+                  Just ("items", JSON.object itemSchemaVal),
+                  ("minItems" JSON..=) <$> boundsLower ab,
+                  ("maxItems" JSON..=) <$> boundsUpper ab
+                ]
         ValueSchema v -> ["const" JSON..= v]
         MapSchema s ->
           let itemSchemaVal = go s
@@ -136,8 +155,39 @@ instance ToJSON JSONSchema where
         (CommentSchema outerComment (CommentSchema innerComment s)) ->
           go (CommentSchema (outerComment <> "\n" <> innerComment) s)
         CommentSchema comment s -> ("$comment" JSON..= comment) : go s
+        -- These go after the inner schema's keys: when two of the same kind
+        -- are nested, the later key wins in the object, and the outer one
+        -- describes the more specific use.
+        TitleSchema t s -> go s ++ ["title" JSON..= t]
+        ExampleSchema e s -> go s ++ ["examples" JSON..= [e]]
         RefSchema name -> ["$ref" JSON..= (defsPrefix <> name :: Text)]
         WithDefSchema defs s -> ("$defs" JSON..= defs) : go s
+
+-- | Read the @multipleOf@ of a number schema as the power of ten it is: see 'NumberCodec'.
+--
+-- Fails for a @multipleOf@ that isn't a power of ten, because 'NumberSchema'
+-- can't hold one.
+parseMinimumExponent :: JSON.Object -> JSON.Parser (Maybe Int)
+parseMinimumExponent o = do
+  mm <- o JSON..:? "multipleOf"
+  forM mm $ \m ->
+    let n = normalize m
+     in if coefficient n == 1
+          then pure (base10Exponent n)
+          else fail $ unwords ["Only a power of ten is supported as the multipleOf of a number, but got", show (m :: Scientific)]
+
+-- | Read the @multipleOf@ of an integer schema.
+--
+-- Fails for a @multipleOf@ that isn't an integer, or is @0@.  aeson's
+-- instance for 'Integer' refuses a @multipleOf@ like @1e1000000000@, so that
+-- it doesn't build a huge number.
+parseIntegerMultipleOf :: JSON.Object -> JSON.Parser (Maybe Integer)
+parseIntegerMultipleOf o = do
+  mm <- o JSON..:? "multipleOf"
+  forM mm $ \m ->
+    if m == (0 :: Integer)
+      then fail "The multipleOf of an integer must not be 0"
+      else pure m
 
 instance FromJSON JSONSchema where
   parseJSON = JSON.withObject "JSONSchema" $ \o -> do
@@ -146,26 +196,39 @@ instance FromJSON JSONSchema where
     let commentFunc = maybe id CommentSchema mc
     mdefs <- o JSON..:? "$defs"
     let defsFunc = maybe id WithDefSchema mdefs
-    fmap (commentFunc . defsFunc) $ case mt :: Maybe Text of
+    mtitle <- o JSON..:? "title"
+    -- Only the first example is kept, because 'ExampleSchema' holds one.
+    mexamples <- o JSON..:? "examples"
+    let annotationsFunc =
+          maybe id TitleSchema mtitle
+            . maybe id ExampleSchema (mexamples >>= listToMaybe)
+    mnot <- o JSON..:? "not"
+    fmap (commentFunc . defsFunc . annotationsFunc) $ case mt :: Maybe Text of
+      Nothing | Just s <- mnot -> pure $ NotSchema s
       Just "null" -> pure NullSchema
       Just "boolean" -> pure BoolSchema
       Just "string" -> do
-        stringBoundsMinLength <- o JSON..:? "minLength"
-        stringBoundsMaxLength <- o JSON..:? "maxLength"
-        pure $ StringSchema StringBounds {..}
+        boundsLower <- o JSON..:? "minLength"
+        boundsUpper <- o JSON..:? "maxLength"
+        pure $ StringSchema Bounds {..}
       Just "integer" -> do
         boundsLower <- o JSON..:? "minimum"
         boundsUpper <- o JSON..:? "maximum"
-        pure $ IntegerSchema Bounds {..}
+        multipleOf <- parseIntegerMultipleOf o
+        pure $ IntegerSchema Bounds {..} multipleOf
       Just "number" -> do
         boundsLower <- o JSON..:? "minimum"
         boundsUpper <- o JSON..:? "maximum"
-        pure $ NumberSchema Bounds {..}
+        minimumExponent <- parseMinimumExponent o
+        pure $ NumberSchema Bounds {..} minimumExponent
       Just "array" -> do
         mI <- o JSON..:? "items"
+        boundsLower <- o JSON..:? "minItems"
+        boundsUpper <- o JSON..:? "maxItems"
+        let ab = Bounds {..}
         case mI of
-          Nothing -> pure $ ArraySchema AnySchema
-          Just is -> pure $ ArraySchema is
+          Nothing -> pure $ ArraySchema ab AnySchema
+          Just is -> pure $ ArraySchema ab is
       Just "object" -> do
         mAdditional <- o JSON..:? "additionalProperties"
         case mAdditional of
@@ -291,128 +354,101 @@ jsonSchemaViaCodec :: forall a. (HasCodec a) => JSONSchema
 jsonSchemaViaCodec = jsonSchemaVia (codec @a)
 
 jsonSchemaVia :: ValueCodec input output -> JSONSchema
-jsonSchemaVia = (`evalState` S.empty) . goValue
+jsonSchemaVia c =
+  let Documentation root definitions = documentCodec c
+      render v = evalState (docValueJSONSchema AtRoot v) S.empty
+      schema = render root
+   in if M.null definitions
+        then schema
+        else WithDefSchema (M.fromList [(name, render d) | (SchemaName name, d) <- M.toList definitions]) schema
 
 jsonObjectSchemaViaCodec :: forall a. (HasObjectCodec a) => ObjectSchema
 jsonObjectSchemaViaCodec = jsonObjectSchemaVia (objectCodec @a)
 
+-- | An 'ObjectSchema' has nowhere to put definitions, so each one is where
+-- its name is first used.
 jsonObjectSchemaVia :: ObjectCodec input output -> ObjectSchema
-jsonObjectSchemaVia = (`evalState` S.empty) . goObject
+jsonObjectSchemaVia c =
+  let Documentation root definitions = documentObjectCodec c
+   in evalState (docObjectJSONSchema (AtFirstUse definitions) root) S.empty
 
-goValue :: ValueCodec input output -> State (Set Text) JSONSchema
-goValue = \case
-  NullCodec -> pure NullSchema
-  BoolCodec mname -> pure $ maybe id CommentSchema mname BoolSchema
-  StringCodec mname mBounds -> pure $ maybe id CommentSchema mname $ StringSchema mBounds
-  IntegerCodec mname mBounds -> pure $ maybe id CommentSchema mname $ IntegerSchema mBounds
-  NumberCodec mname mBounds -> pure $ maybe id CommentSchema mname $ NumberSchema mBounds
-  ArrayOfCodec mname c -> do
-    s <- goValue c
-    pure $ maybe id CommentSchema mname $ ArraySchema s
-  ObjectOfCodec mname oc -> do
-    s <- goObject oc
-    pure $ maybe id CommentSchema mname $ ObjectSchema s
-  HashMapCodec c -> MapSchema <$> goValue c
-  MapCodec c -> MapSchema <$> goValue c
-  ValueCodec -> pure AnySchema
-  EqCodec value c -> pure $ ValueSchema (toJSONVia c value)
-  EitherCodec u c1 c2 -> do
-    s1 <- goValue c1
-    s2 <- goValue c2
+-- | Where the definitions of named schemas go.
+data Placement
+  = -- | All together, around the whole schema
+    AtRoot
+  | -- | Each where its name is first used, with the definitions to put there
+    AtFirstUse (Map SchemaName DocValue)
+
+-- | The names of the definitions that have been put in the schema already.
+type Placed = State (Set SchemaName)
+
+-- | The 'JSONSchema' of the documentation of a value codec.
+docValueJSONSchema :: Placement -> DocValue -> Placed JSONSchema
+docValueJSONSchema p = \case
+  DocInline ds shape ->
+    docsSchema ds <$> case shape of
+      DocNull -> pure NullSchema
+      DocVoid -> pure $ NotSchema AnySchema
+      DocAny -> pure AnySchema
+      DocBool -> pure BoolSchema
+      DocString t -> pure $ StringSchema (stringTypeBounds t)
+      DocNumber t -> pure $ case t of
+        NumberTypeIsScientific st bounds -> case st of
+          ScientificTypeIntegral it _ ->
+            let toInteger' = withIntegralType it toInteger
+             in IntegerSchema (toInteger' <$> effectiveScientificBounds st bounds) (toInteger' <$> scientificTypeMultipleOf st)
+          ScientificTypeScientific me -> NumberSchema (numberTypeScientificBounds t) me
+        -- The values that aren't finite that it decodes are strings.
+        NumberTypeIEEE754 _ o bounds ->
+          let number = NumberSchema (numberTypeScientificBounds t) Nothing
+           in case ieee754NonFinite o bounds of
+                [] -> number
+                vs -> OneOfSchema (number :| map (ValueSchema . JSON.String . nonFiniteText) vs)
+      DocArray ab s -> ArraySchema ab <$> docValueJSONSchema p s
+      DocMap s -> MapSchema <$> docValueJSONSchema p s
+      DocObjectOf o -> ObjectSchema <$> docObjectJSONSchema p o
+      DocLiteral value -> pure $ ValueSchema value
+      DocUnion u v1 v2 -> do
+        schemas <- traverse (docValueJSONSchema p) (unionBranches u v1 <> unionBranches u v2)
+        pure $ case u of
+          DisjointUnion -> OneOfSchema schemas
+          PossiblyJointUnion -> AnyOfSchema schemas
+  DocReference name@(SchemaName n) -> case p of
+    AtRoot -> pure $ RefSchema n
+    AtFirstUse definitions -> do
+      placed <- gets (S.member name)
+      case M.lookup name definitions of
+        Just d | not placed -> do
+          modify (S.insert name)
+          s <- docValueJSONSchema p d
+          pure $ WithDefSchema (M.singleton n s) (RefSchema n)
+        _ -> pure $ RefSchema n
+
+-- | A schema with docs: the descriptions, outermost first, then the title, then the example.
+docsSchema :: Docs JSON.Value -> JSONSchema -> JSONSchema
+docsSchema (Docs ds mt me) s = foldr CommentSchema (maybe id TitleSchema mt (maybe id ExampleSchema me s)) ds
+
+-- | The 'ObjectSchema' of the documentation of an object codec.
+docObjectJSONSchema :: Placement -> DocObject -> Placed ObjectSchema
+docObjectJSONSchema p = \case
+  DocRequiredKey (KeyName k) s ds -> (\ks -> ObjectKeySchema k Required ks (docsDescription ds)) <$> keyValueSchema p ds s
+  DocOptionalKey (KeyName k) mDefault s ds -> (\ks -> ObjectKeySchema k (Optional mDefault) ks (docsDescription ds)) <$> keyValueSchema p ds s
+  DocObjectPure -> pure ObjectAnySchema
+  o@(DocObjectAp {}) -> ObjectAllOfSchema <$> traverse (docObjectJSONSchema p) (objectAllBranches o)
+  DocObjectUnion u o1 o2 -> do
+    schemas <- traverse (docObjectJSONSchema p) (objectUnionBranches u o1 <> objectUnionBranches u o2)
     pure $ case u of
-      DisjointUnion -> OneOfSchema (goOneOf (s1 :| [s2]))
-      PossiblyJointUnion -> AnyOfSchema (goAnyOf (s1 :| [s2]))
-  BimapCodec _ _ c -> goValue c
-  CommentCodec t c -> CommentSchema t <$> goValue c
-  ReferenceCodec name c -> do
-    alreadySeen <- gets (S.member name)
-    if alreadySeen
-      then pure $ RefSchema name
-      else do
-        modify (S.insert name)
-        s <- goValue c
-        pure $ WithDefSchema (M.singleton name s) (RefSchema name)
-  where
-    goAnyOf :: NonEmpty JSONSchema -> NonEmpty JSONSchema
-    goAnyOf (s :| rest) = case NE.nonEmpty rest of
-      Nothing -> goSingle s
-      Just ne -> goSingle s <> goAnyOf ne
-      where
-        goSingle :: JSONSchema -> NonEmpty JSONSchema
-        goSingle = \case
-          AnyOfSchema ss -> goAnyOf ss
-          s' -> s' :| []
-    goOneOf :: NonEmpty JSONSchema -> NonEmpty JSONSchema
-    goOneOf (s :| rest) = case NE.nonEmpty rest of
-      Nothing -> goSingle s
-      Just ne -> goSingle s <> goOneOf ne
-      where
-        goSingle :: JSONSchema -> NonEmpty JSONSchema
-        goSingle = \case
-          OneOfSchema ss -> goOneOf ss
-          s' -> s' :| []
+      DisjointUnion -> ObjectOneOfSchema schemas
+      PossiblyJointUnion -> ObjectAnyOfSchema schemas
+  DocDiscriminatedUnion pn m -> case NE.nonEmpty (discriminatedBranches pn m) of
+    Nothing -> pure ObjectAnySchema
+    Just ne -> ObjectOneOfSchema <$> traverse (docObjectJSONSchema p) ne
 
-goObject :: ObjectCodec input output -> State (Set Text) ObjectSchema
-goObject = \case
-  RequiredKeyCodec k c mdoc -> do
-    s <- goValue c
-    pure $ ObjectKeySchema k Required s mdoc
-  OptionalKeyCodec k c mdoc -> do
-    s <- goValue c
-    pure $ ObjectKeySchema k (Optional Nothing) s mdoc
-  OptionalKeyWithDefaultCodec k c mr mdoc -> do
-    s <- goValue c
-    pure $ ObjectKeySchema k (Optional (Just (toJSONVia c mr))) s mdoc
-  OptionalKeyWithOmittedDefaultCodec k c defaultValue mDoc -> goObject (optionalKeyWithDefaultCodec k c defaultValue mDoc)
-  BimapCodec _ _ c -> goObject c
-  EitherCodec u oc1 oc2 -> do
-    os1 <- goObject oc1
-    os2 <- goObject oc2
-    pure $ case u of
-      DisjointUnion -> ObjectOneOfSchema (goObjectOneOf (os1 :| [os2]))
-      PossiblyJointUnion -> ObjectAnyOfSchema (goObjectAnyOf (os1 :| [os2]))
-  DiscriminatedUnionCodec pn _ m -> do
-    let mkSchema dName (_, oc) =
-          goObject $ oc *> (requiredFieldWith' pn (literalTextCodec dName) .= const dName)
-    ss <- HM.traverseWithKey mkSchema m
-    pure $ case NE.nonEmpty $ toList ss of
-      Nothing -> ObjectAnySchema
-      Just ss' -> ObjectOneOfSchema $ goObjectOneOf ss'
-  PureCodec _ -> pure ObjectAnySchema
-  ApCodec oc1 oc2 -> do
-    os1 <- goObject oc1
-    os2 <- goObject oc2
-    pure $ ObjectAllOfSchema (goObjectAllOf (os1 :| [os2]))
-  where
-    goObjectAnyOf :: NonEmpty ObjectSchema -> NonEmpty ObjectSchema
-    goObjectAnyOf (s :| rest) = case NE.nonEmpty rest of
-      Nothing -> goSingle s
-      Just ne -> goSingle s <> goObjectAnyOf ne
-      where
-        goSingle :: ObjectSchema -> NonEmpty ObjectSchema
-        goSingle = \case
-          ObjectAnyOfSchema ss -> goObjectAnyOf ss
-          s' -> s' :| []
-
-    goObjectOneOf :: NonEmpty ObjectSchema -> NonEmpty ObjectSchema
-    goObjectOneOf (s :| rest) = case NE.nonEmpty rest of
-      Nothing -> goSingle s
-      Just ne -> goSingle s <> goObjectOneOf ne
-      where
-        goSingle :: ObjectSchema -> NonEmpty ObjectSchema
-        goSingle = \case
-          ObjectOneOfSchema ss -> goObjectOneOf ss
-          s' -> s' :| []
-
-    goObjectAllOf :: NonEmpty ObjectSchema -> NonEmpty ObjectSchema
-    goObjectAllOf (s :| rest) = case NE.nonEmpty rest of
-      Nothing -> goSingle s
-      Just ne -> goSingle s <> goObjectAllOf ne
-      where
-        goSingle :: ObjectSchema -> NonEmpty ObjectSchema
-        goSingle = \case
-          ObjectAllOfSchema ss -> goObjectAllOf ss
-          s' -> s' :| []
+-- | The schema of the value of a key, with the title and example of the key.
+--
+-- The descriptions of the key are the key's own: see 'ObjectKeySchema'.
+keyValueSchema :: Placement -> Docs JSON.Value -> DocValue -> Placed JSONSchema
+keyValueSchema p (Docs _ mt me) s = maybe id TitleSchema mt . maybe id ExampleSchema me <$> docValueJSONSchema p s
 
 validateAccordingTo :: JSON.Value -> JSONSchema -> Bool
 validateAccordingTo val schema = (`evalState` M.empty) $ validateValue val schema
@@ -423,6 +459,7 @@ validateObjectAccordingTo val schema = (`evalState` M.empty) $ validateValue val
 validateValue :: JSON.Value -> JSONSchema -> State (Map Text JSONSchema) Bool
 validateValue value = \case
   AnySchema -> pure True
+  NotSchema s -> not <$> validateValue value s
   NullSchema -> pure $ value == JSON.Null
   BoolSchema -> pure $ case value of
     JSON.Bool _ -> True
@@ -432,18 +469,29 @@ validateValue value = \case
       Left _ -> False
       Right _ -> True
     _ -> False
-  IntegerSchema bounds -> pure $ case value of
-    JSON.Number s -> case checkBounds (fromInteger <$> bounds) s of
+  IntegerSchema bounds mm -> pure $ case value of
+    -- An integer is a multiple of 10 ^ 0.
+    JSON.Number s
+      | isMultipleOfPowerOfTen 0 s -> case checkBounds (fromInteger <$> bounds) s of
+          Left _ -> False
+          Right _ -> case mm of
+            Nothing -> True
+            Just m ->
+              -- aeson's instance for 'Integer' refuses a number with an
+              -- exponent above 1024, so that it doesn't build a huge number.
+              case JSON.parse JSON.parseJSON (JSON.Number s) of
+                JSON.Error _ -> False
+                JSON.Success i -> either (const False) (const True) (checkMultipleOf (Just m) (i :: Integer))
+    _ -> False
+  NumberSchema bounds e -> pure $ case value of
+    JSON.Number s -> case checkBounds bounds s >>= checkMinimumExponent e of
       Left _ -> False
       Right _ -> True
     _ -> False
-  NumberSchema bounds -> pure $ case value of
-    JSON.Number s -> case checkBounds bounds s of
-      Left _ -> False
-      Right _ -> True
-    _ -> False
-  ArraySchema as -> case value of
-    JSON.Array v -> and <$> mapM (`validateValue` as) v
+  ArraySchema ab as -> case value of
+    JSON.Array v -> case checkArrayBounds ab v of
+      Left _ -> pure False
+      Right _ -> and <$> mapM (`validateValue` as) v
     _ -> pure False
   MapSchema vs -> case value of
     JSON.Object hm -> and <$> mapM (`validateValue` vs) hm
@@ -455,6 +503,9 @@ validateValue value = \case
   AnyOfSchema ss -> or <$> mapM (validateValue value) ss
   OneOfSchema ss -> (== 1) . length . NE.filter id <$> mapM (validateValue value) ss
   CommentSchema _ s -> validateValue value s
+  -- These are annotations: they don't restrict which values are valid.
+  TitleSchema _ s -> validateValue value s
+  ExampleSchema _ s -> validateValue value s
   RefSchema name -> do
     mSchema <- gets (M.lookup name)
     case mSchema of

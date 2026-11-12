@@ -1,27 +1,27 @@
-ObjectOfCodec
-  (Just "Via")
-  (ApCodec
-     (BimapCodec
-        _
-        _
-        (RequiredKeyCodec
-           "one"
-           (Just "first field")
-           (StringCodec
-              Nothing
-              StringBounds
-                { stringBoundsMinLength = Nothing
-                , stringBoundsMaxLength = Nothing
-                })))
-     (BimapCodec
-        _
-        _
-        (RequiredKeyCodec
-           "two"
-           (Just "second field")
-           (StringCodec
-              Nothing
-              StringBounds
-                { stringBoundsMinLength = Nothing
-                , stringBoundsMaxLength = Nothing
-                }))))
+ReferenceCodec
+  "Via"
+  (ObjectOfCodec
+     (Just "Via")
+     (ApCodec
+        (BimapCodec
+           _
+           _
+           (RequiredKeyCodec
+              "one"
+              (Docs [ "first field" ] Nothing Nothing)
+              (StringCodec
+                 Nothing
+                 (StringTypePlain
+                    PlainStringTypeText
+                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+        (BimapCodec
+           _
+           _
+           (RequiredKeyCodec
+              "two"
+              (Docs [ "second field" ] Nothing Nothing)
+              (StringCodec
+                 Nothing
+                 (StringTypePlain
+                    PlainStringTypeText
+                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))

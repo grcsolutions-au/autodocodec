@@ -33,6 +33,8 @@ library
       Autodocodec.Class
       Autodocodec.Codec
       Autodocodec.DerivingVia
+      Autodocodec.Document
+      Autodocodec.Finite
   other-modules:
       Paths_autodocodec
   hs-source-dirs:
@@ -45,8 +47,10 @@ library
     , containers
     , dlist
     , hashable
+    , integer-logarithms
     , mtl
     , scientific
+    , template-haskell
     , text
     , time
     , unordered-containers

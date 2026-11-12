@@ -1,70 +1,62 @@
-ObjectOfCodec
-  (Just "These")
-  (DiscriminatedUnionCodec
-     "type"
-     _
-     [ ( "both"
-       , BimapCodec
-           _
-           _
-           (ApCodec
-              (BimapCodec
-                 _
-                 _
-                 (RequiredKeyCodec
-                    "text"
-                    Nothing
-                    (StringCodec
-                       Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         })))
-              (BimapCodec
-                 _
-                 _
-                 (RequiredKeyCodec
-                    "int"
-                    Nothing
-                    (BimapCodec
-                       _
-                       _
-                       (IntegerCodec
+ReferenceCodec
+  "These"
+  (ObjectOfCodec
+     (Just "These")
+     (DiscriminatedUnionCodec
+        "type"
+        _
+        [ ( "both"
+          , BimapCodec
+              _
+              _
+              (ApCodec
+                 (BimapCodec
+                    _
+                    _
+                    (RequiredKeyCodec
+                       "text"
+                       mempty
+                       (StringCodec
                           Nothing
-                          Bounds
-                            { boundsLower = Just (-9223372036854775808)
-                            , boundsUpper = Just 9223372036854775807
-                            })))))
-       )
-     , ( "this"
-       , BimapCodec
-           _
-           _
-           (RequiredKeyCodec
-              "text"
-              Nothing
-              (StringCodec
-                 Nothing
-                 StringBounds
-                   { stringBoundsMinLength = Nothing
-                   , stringBoundsMaxLength = Nothing
-                   }))
-       )
-     , ( "that"
-       , BimapCodec
-           _
-           _
-           (RequiredKeyCodec
-              "int"
-              Nothing
-              (BimapCodec
-                 _
-                 _
-                 (IntegerCodec
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                 (BimapCodec
+                    _
+                    _
+                    (RequiredKeyCodec
+                       "int"
+                       mempty
+                       (NumberCodec
+                          Nothing
+                          (NumberTypeIsScientific
+                             (ScientificTypeIntegral IntegralTypeInt Nothing)
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+          )
+        , ( "this"
+          , BimapCodec
+              _
+              _
+              (RequiredKeyCodec
+                 "text"
+                 mempty
+                 (StringCodec
                     Nothing
-                    Bounds
-                      { boundsLower = Just (-9223372036854775808)
-                      , boundsUpper = Just 9223372036854775807
-                      })))
-       )
-     ])
+                    (StringTypePlain
+                       PlainStringTypeText
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+          )
+        , ( "that"
+          , BimapCodec
+              _
+              _
+              (RequiredKeyCodec
+                 "int"
+                 mempty
+                 (NumberCodec
+                    Nothing
+                    (NumberTypeIsScientific
+                       (ScientificTypeIntegral IntegralTypeInt Nothing)
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+          )
+        ]))

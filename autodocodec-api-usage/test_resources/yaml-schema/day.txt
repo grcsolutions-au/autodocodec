@@ -1,2 +1,4 @@
-# Day
-[33m<string>[m
+[36mref: Day[m
+[36mdef: Day[m
+# example: [35m2016-07-22[m
+[33m<string>[m # [32mdate[m

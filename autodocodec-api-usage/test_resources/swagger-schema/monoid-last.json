@@ -1,7 +1,7 @@
 {
     "definitions": {
         "(Last Text)": {
-            "additionalProperties": true
+            "type": "string"
         }
     },
     "info": {

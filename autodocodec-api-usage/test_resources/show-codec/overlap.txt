@@ -3,58 +3,55 @@ BimapCodec
   _
   (EitherCodec
      PossiblyJointUnion
-     (ObjectOfCodec
-        (Just "A")
-        (ApCodec
-           (BimapCodec
-              _
-              _
-              (RequiredKeyCodec
-                 "type"
-                 Nothing
-                 (EqCodec
-                    "a"
-                    (StringCodec
-                       Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         }))))
-           (RequiredKeyCodec
-              "text"
-              (Just "text for a")
-              (StringCodec
-                 Nothing
-                 StringBounds
-                   { stringBoundsMinLength = Nothing
-                   , stringBoundsMaxLength = Nothing
-                   }))))
-     (ObjectOfCodec
-        (Just "B")
-        (ApCodec
-           (BimapCodec
-              _
-              _
-              (RequiredKeyCodec
-                 "type"
-                 Nothing
-                 (EqCodec
-                    "b"
-                    (StringCodec
-                       Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         }))))
-           (RequiredKeyCodec
-              "int"
-              (Just "int for b")
+     (ReferenceCodec
+        "A"
+        (ObjectOfCodec
+           (Just "A")
+           (ApCodec
               (BimapCodec
                  _
                  _
-                 (IntegerCodec
+                 (RequiredKeyCodec
+                    "type"
+                    mempty
+                    (EqCodec
+                       "a"
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+              (RequiredKeyCodec
+                 "text"
+                 (Docs [ "text for a" ] Nothing Nothing)
+                 (StringCodec
                     Nothing
-                    Bounds
-                      { boundsLower = Just (-9223372036854775808)
-                      , boundsUpper = Just 9223372036854775807
-                      }))))))
+                    (StringTypePlain
+                       PlainStringTypeText
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+     (ReferenceCodec
+        "B"
+        (ObjectOfCodec
+           (Just "B")
+           (ApCodec
+              (BimapCodec
+                 _
+                 _
+                 (RequiredKeyCodec
+                    "type"
+                    mempty
+                    (EqCodec
+                       "b"
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+              (RequiredKeyCodec
+                 "int"
+                 (Docs [ "int for b" ] Nothing Nothing)
+                 (NumberCodec
+                    Nothing
+                    (NumberTypeIsScientific
+                       (ScientificTypeIntegral IntegralTypeInt Nothing)
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))

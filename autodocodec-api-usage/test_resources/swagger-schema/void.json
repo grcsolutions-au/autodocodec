@@ -1,7 +1,7 @@
 {
     "definitions": {
         "Void": {
-            "additionalProperties": true
+            "description": "Matches no value."
         }
     },
     "info": {

@@ -6,12 +6,13 @@
 {-# LANGUAGE FlexibleContexts #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GADTs #-}
+{-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE LambdaCase #-}
-{-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE RankNTypes #-}
 {-# LANGUAGE RecordWildCards #-}
 {-# LANGUAGE RoleAnnotations #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE StrictData #-}
 {-# LANGUAGE TypeApplications #-}
 -- Because Eq is a superclass of Hashable in newer versions.
@@ -19,24 +20,37 @@
 
 module Autodocodec.Codec where
 
+import Autodocodec.Finite
+import Control.Applicative ((<|>))
 import Control.Monad
 import Control.Monad.State
 import Data.Aeson (FromJSON, FromJSONKey, ToJSON, ToJSONKey)
 import qualified Data.Aeson as JSON
+import Data.Aeson.Encoding (unsafeToEncoding)
 import qualified Data.Aeson.Types as JSON
-import Data.Coerce (Coercible)
+import Data.Bifunctor (first)
+import Data.Coerce (Coercible, coerce)
 import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
 import Data.Hashable
+import Data.Int (Int16, Int32, Int64, Int8)
 import Data.List (intersperse)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import Data.Map (Map)
+import Data.Maybe (isNothing)
 import Data.Scientific as Scientific
 import Data.Set (Set)
 import qualified Data.Set as S
+import Data.String (IsString)
 import Data.Text (Text)
 import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
+import qualified Data.Text.Lazy as LT
+import qualified Data.Text.Lazy.Builder as TB
+import qualified Data.Text.Lazy.Builder.Int as TB
+import Data.Text.Lazy.Builder.Scientific (formatScientificBuilder)
+import Data.Time (Day, LocalTime, TimeOfDay, UTCTime, ZonedTime)
 import Data.Validity
 import Data.Validity.Scientific ()
 import Data.Vector (Vector)
@@ -44,6 +58,7 @@ import qualified Data.Vector as V
 import Data.Void
 import Data.Word
 import GHC.Generics (Generic)
+import Math.NumberTheory.Logarithms (integerLog10)
 import Numeric.Natural
 #if MIN_VERSION_aeson(2,0,0)
 import Data.Aeson.KeyMap (KeyMap)
@@ -77,87 +92,139 @@ import qualified Data.Aeson.KeyMap as KM
 -- * The @input@ parameter is used for the type that is used during encoding of a value, so it's the @input@ to the codec.
 -- * The @output@ parameter is used for the type that is used during decoding of a value, so it's the @output@ of the codec.
 -- * Both parameters are unused during documentation.
+
+-- | The name of the type that a decoder expects, which it puts in its error
+-- messages: "parsing Example failed, expected Object, but encountered String".
+--
+-- Without one, the error names the type that aeson parses, like @KeyMap@ or
+-- @Text@.  It isn't documentation: see 'SchemaName' for the name of a schema.
+newtype Label = Label {unLabel :: Text}
+  deriving stock (Eq, Ord, Generic)
+  deriving newtype (Show, IsString, Hashable)
+
+-- | The name of a schema, which is what references to it use: see 'ReferenceCodec'.
+newtype SchemaName = SchemaName {unSchemaName :: Text}
+  deriving stock (Eq, Ord, Generic)
+  deriving newtype (Show, IsString, Hashable)
+
+-- | The name of a key in a JSON object.
+newtype KeyName = KeyName {unKeyName :: Text}
+  deriving stock (Eq, Ord, Generic)
+  deriving newtype (Show, IsString, Hashable)
+
 type role Codec _ representational representational
 
 data Codec context input output where
   -- | Encode '()' to the @null@ value, and decode @null@ as '()'.
   NullCodec ::
     (Coercible a (), Coercible b ()) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
+    ValueCodec a b
+  -- | Decode no value: a codec of a type with no values, like 'Void'.
+  --
+  -- There is nothing to encode, and every value fails to decode.  It is
+  -- documented as matching no value.
+  VoidCodec ::
+    (Coercible a Void) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
     ValueCodec a b
   -- | Encode a 'Bool' to a @boolean@ value, and decode a @boolean@ value as a 'Bool'.
   BoolCodec ::
     (Coercible a Bool, Coercible b Bool) =>
-    -- | Name of the @bool@, for error messages and documentation.
-    Maybe Text ->
+    -- | Documentation: see 'Docs'.
+    Docs a ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
     ValueCodec a b
-  -- | Encode 'Text' to a @string@ value, and decode a @string@ value as a 'Text'.
+  -- | Encode a value of the type that the 'StringType' stands for to a
+  -- @string@ value, and decode a @string@ value as one.
   --
   -- This is named after the primitive type "String" in json, not after the haskell type string.
+  --
+  -- The type @s@ doesn't appear in the result, so interpreters can't see it.
+  -- The 'StringType' is a runtime witness to it: matching on it tells the
+  -- compiler which type @s@ is, see 'withStringType'.
   StringCodec ::
-    (Coercible a Text, Coercible b Text) =>
-    -- | Name of the @string@, for error messages and documentation.
-    Maybe Text ->
-    -- | Bounds for the string, these are checked and documented
-    StringBounds ->
+    (Coercible a s, Coercible b s) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
+    -- | The type of the string, and its length bounds, these are checked and documented
+    StringType s ->
     ValueCodec a b
-  -- | Encode 'Integer' to a @number@ value, and decode a @number@ value as an 'Integer'.
+  -- | Encode a number of the type that the 'NumberType' stands for to a
+  -- @number@ value, and decode a @number@ value as one.
   --
-  -- The number has 'Bounds Integer'.
-  -- These are only enforced at decoding time, not at encoding-time.
+  -- The type is an integer type, 'Scientific', 'Double' or 'Float'.
+  -- A @number@ value is decoded with aeson's instance for the type, which
+  -- checks its range, and then checked against the bounds in the
+  -- 'NumberType'.  These are only enforced at decoding time, not at
+  -- encoding-time.
   --
-  -- NOTE: Decoding 'Integer's is dangerous so decoding may fail for enormous numbers.
-  -- API NOTE: This is separate from 'NumberCodec' so that we can produce
-  -- more precise documentation about whether the numbers are integers.
-  IntegerCodec ::
-    (Coercible a Integer, Coercible b Integer) =>
-    -- | Name of the @integer@, for error messages and documentation.
-    Maybe Text ->
-    -- | Bounds for the integer, these are checked and documented
-    Bounds Integer ->
-    ValueCodec a b
-  -- | Encode 'Scientific' to a @number@ value, and decode a @number@ value as a 'Scientific'.
-  --
-  -- The number has 'Bounds Scientific'.
-  -- These are only enforced at decoding time, not at encoding-time.
-  --
-  -- NOTE: We use 'Scientific' here because that is what aeson uses.
+  -- As for 'StringCodec', the 'NumberType' is a runtime witness to the type
+  -- @n@, see 'withNumberType'.
   NumberCodec ::
-    (Coercible a Scientific, Coercible b Scientific) =>
-    -- | Name of the @number@, for error messages and documentation.
-    Maybe Text ->
-    -- | Bounds for the number, these are checked and documented
-    Bounds Scientific ->
+    (Coercible a n, Coercible b n) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
+    -- | The type of the number, with its bounds
+    NumberType n ->
     ValueCodec a b
   -- | Encode a 'HashMap', and decode any 'HashMap'.
   HashMapCodec ::
     (Eq k, Hashable k, FromJSONKey k, ToJSONKey k, Coercible a (HashMap k v), Coercible b (HashMap k v)) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
     JSONCodec v ->
     ValueCodec a b
   -- | Encode a 'Map', and decode any 'Map'.
   MapCodec ::
     (Ord k, FromJSONKey k, ToJSONKey k, Coercible a (Map k v), Coercible b (Map k v)) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
     JSONCodec v ->
     ValueCodec a b
   -- | Encode a 'JSON.Value', and decode any 'JSON.Value'.
   ValueCodec ::
     (Coercible JSON.Value a, Coercible JSON.Value b) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
     ValueCodec a b
   -- | Encode a 'Vector' of values as an @array@ value, and decode an @array@ value as a 'Vector' of values.
   ArrayOfCodec ::
     (Coercible a (Vector input), Coercible b (Vector output)) =>
-    -- | Name of the @array@, for error messages and documentation.
-    Maybe Text ->
+    -- | Documentation: see 'Docs'.
+    Docs a ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
+    -- | Bounds on the number of items, these are checked and documented
+    ArrayBounds ->
     ValueCodec input output ->
     ValueCodec a b
   -- | Encode a value as a an @object@ value using the given 'ObjectCodec', and decode an @object@ value as a value using the given 'ObjectCodec'.
   ObjectOfCodec ::
-    -- | Name of the @object@, for error messages and documentation.
-    Maybe Text ->
+    -- | Documentation: see 'Docs'.
+    Docs input ->
+    -- | The name of the type, for error messages: see 'Label'.
+    Maybe Label ->
     ObjectCodec input output ->
     ValueCodec input output
   -- | Match a given value using its 'Eq' instance during decoding, and encode exactly that value during encoding.
   EqCodec ::
     (Show value, Eq value, Coercible a value, Coercible b value) =>
+    -- | Documentation: see 'Docs'.
+    Docs a ->
     -- | Value to match
     value ->
     -- | Codec for the value
@@ -188,6 +255,8 @@ data Codec context input output where
   -- because those docs are easier to generate.
   EitherCodec ::
     (Coercible a (Either input1 input2), Coercible b (Either output1 output2)) =>
+    -- | Documentation of the union, which only a union of values can have
+    UnionDocs context a ->
     -- | What type of union we encode and decode
     !Union ->
     -- | Codec for the 'Left' side
@@ -213,72 +282,66 @@ data Codec context input output where
   -- by https://swagger.io/docs/specification/data-models/inheritance-and-polymorphism/
   DiscriminatedUnionCodec ::
     -- | propertyName to use for discrimination
-    Text ->
+    KeyName ->
     -- | how to encode the input
     (input -> (Discriminator, ObjectCodec input ())) ->
     -- | how to decode the output
-    -- The 'Text' field is the name to use for the object schema.
-    HashMap Discriminator (Text, ObjectCodec Void output) ->
+    -- The 'SchemaName' is the name to use for the object schema.
+    HashMap Discriminator (SchemaName, ObjectCodec Void output) ->
     ObjectCodec input output
-  -- | A comment codec
-  --
-  -- This is used to add implementation-irrelevant but human-relevant information.
-  CommentCodec ::
-    -- | Comment
-    Text ->
-    ValueCodec input output ->
-    ValueCodec input output
   -- | A reference codec
   --
   -- This is used for naming a codec, so that recursive codecs can have a finite schema.
+  --
+  -- It has no docs of its own: docs around it are docs of what it names, see 'annotateCodec'.
   --
   -- It doesn't _need_ to be recursive, and you may just have wanted to name the codec, but it _may_ be recursive from here downward.
   --
   -- This value MUST be lazy, otherwise we can never define recursive codecs.
   ReferenceCodec ::
     -- | Name
-    Text ->
+    SchemaName ->
     ~(ValueCodec input output) ->
     ValueCodec input output
   RequiredKeyCodec ::
     (Coercible a input, Coercible b output) =>
     -- | Key
-    Text ->
+    KeyName ->
     -- | Codec for the value
     ValueCodec input output ->
-    -- | Documentation
-    Maybe Text ->
+    -- | Documentation of the key: see 'Docs'.
+    Docs input ->
     ObjectCodec a b
   OptionalKeyCodec ::
     (Coercible a (Maybe input), Coercible b (Maybe output)) =>
     -- | Key
-    Text ->
+    KeyName ->
     -- | Codec for the value
     ValueCodec input output ->
-    -- | Documentation
-    Maybe Text ->
+    -- | Documentation of the key: see 'Docs'.
+    Docs input ->
     ObjectCodec a b
   OptionalKeyWithDefaultCodec ::
     (Coercible b value) =>
     -- | Key
-    Text ->
+    KeyName ->
     -- | Codec for the value
     ValueCodec value value ->
     -- | Default value
     value ->
-    -- | Documentation
-    Maybe Text ->
+    -- | Documentation of the key: see 'Docs'.
+    Docs value ->
     ObjectCodec value b
   OptionalKeyWithOmittedDefaultCodec ::
     (Eq value, Coercible a value, Coercible b value) =>
     -- | Key
-    Text ->
+    KeyName ->
     -- | Codec for the value
     ValueCodec value value ->
     -- | Default value
     value ->
-    -- | Documentation
-    Maybe Text ->
+    -- | Documentation of the key: see 'Docs'.
+    Docs value ->
     ObjectCodec a b
   -- | To implement 'pure' from 'Applicative'.
   --
@@ -297,31 +360,223 @@ data Codec context input output where
     ObjectCodec input output ->
     ObjectCodec input newOutput
 
-data StringBounds = StringBounds
-  { -- | Lower bound, inclusive. A string is valid if its length is greater than, or equal to, this value.
-    stringBoundsMinLength :: !(Maybe Natural),
-    -- | Upper bound, inclusive. A string is valid if its length is less than, or equal to, this value.
-    stringBoundsMaxLength :: !(Maybe Natural)
-  }
-  deriving (Show, Eq, Ord, Generic)
+-- | Bounds on the length of a string, both inclusive.
+--
+-- These are checked and documented.
+type StringBounds = Bounds Word
 
-instance Validity StringBounds where
-  validate StringBounds {..} =
-    mconcat
-      [ validate stringBoundsMinLength,
-        validate stringBoundsMaxLength
-      ]
+-- | Which Haskell text type a 'StringTypePlain' string is: they are all
+-- documented the same way, as a string of any text.
+data PlainStringType s where
+  PlainStringTypeText :: PlainStringType Text
+  PlainStringTypeLazyText :: PlainStringType LT.Text
+  PlainStringTypeString :: PlainStringType String
 
-emptyStringBounds :: StringBounds
-emptyStringBounds = StringBounds Nothing Nothing
+deriving stock instance Show (PlainStringType s)
 
+-- | The text of a plain string.
+plainStringToText :: PlainStringType s -> s -> Text
+plainStringToText = \case
+  PlainStringTypeText -> id
+  PlainStringTypeLazyText -> LT.toStrict
+  PlainStringTypeString -> T.pack
+
+-- | A plain string from its text.
+plainStringFromText :: PlainStringType s -> Text -> s
+plainStringFromText = \case
+  PlainStringTypeText -> id
+  PlainStringTypeLazyText -> LT.fromStrict
+  PlainStringTypeString -> T.unpack
+
+-- | Which Haskell type a 'StringCodec' decodes a @string@ value as, and encodes it from.
+--
+-- Interpreters match on this to find out the type, which 'StringCodec' hides:
+-- see 'withStringType'.  The Aeson decoder and encoder use aeson's instances
+-- for the type, and the schema generators use it to document the format of
+-- the string.
+--
+-- Only the text types have length bounds.  The time types are in the format
+-- that aeson writes them in.
+data StringType s where
+  StringTypePlain :: !(PlainStringType s) -> !StringBounds -> StringType s
+  -- | A date, like @2016-07-22@
+  StringTypeDay :: StringType Day
+  -- | A date and time with no offset from UTC, like @2016-07-22T07:40:00@
+  StringTypeLocalTime :: StringType LocalTime
+  -- | A date and time in UTC, like @2016-07-22T00:00:00Z@
+  --
+  -- aeson accepts any offset when parsing one, and converts it to UTC.
+  StringTypeUTCTime :: StringType UTCTime
+  -- | A time of day with no offset from UTC, like @12:33:15@
+  StringTypeTimeOfDay :: StringType TimeOfDay
+  -- | A date and time with an offset from UTC, like @2016-07-22T07:40:00+03:00@
+  StringTypeZonedTime :: StringType ZonedTime
+
+deriving stock instance Show (StringType s)
+
+-- | Use the instances of the type that a 'StringType' stands for.
+withStringType :: StringType s -> ((Show s, FromJSON s, ToJSON s) => r) -> r
+withStringType t r = case t of
+  StringTypePlain PlainStringTypeText _ -> r
+  StringTypePlain PlainStringTypeLazyText _ -> r
+  StringTypePlain PlainStringTypeString _ -> r
+  StringTypeDay -> r
+  StringTypeLocalTime -> r
+  StringTypeUTCTime -> r
+  StringTypeTimeOfDay -> r
+  StringTypeZonedTime -> r
+
+-- | The length bounds of a 'StringType': 'emptyBounds' for the time types.
+stringTypeBounds :: StringType s -> StringBounds
+stringTypeBounds = \case
+  StringTypePlain _ b -> b
+  StringTypeDay -> emptyBounds
+  StringTypeLocalTime -> emptyBounds
+  StringTypeUTCTime -> emptyBounds
+  StringTypeTimeOfDay -> emptyBounds
+  StringTypeZonedTime -> emptyBounds
+
+-- | Check the text of a string against its length bounds.
+--
+-- Decoders check the text before turning it into the type that a
+-- 'StringType' stands for, see 'stringTypeBounds'.
+--
+-- The length is only looked at if there is a bound, and only as far as the
+-- bound, so a long string isn't counted to its end to check a small upper
+-- bound.
+--
+-- >>> either (const False) (const True) (checkStringBounds emptyBounds undefined)
+-- True
 checkStringBounds :: StringBounds -> Text -> Either String Text
-checkStringBounds StringBounds {..} s =
-  case stringBoundsMinLength of
-    Just lo | T.length s < fromIntegral lo -> Left $ unwords ["String", show s, "is shorter than the lower bound", show lo]
-    _ -> case stringBoundsMaxLength of
-      Just hi | T.length s > fromIntegral hi -> Left $ unwords ["String", show s, "is longer than the upper bound", show hi]
-      _ -> Right s
+checkStringBounds bounds s = s <$ checkLength bounds (compareLengthWith (T.compareLength s)) ("String " <> show s)
+
+-- | The text of a string, as aeson writes it.
+--
+-- For interpreters that work with the text of a string rather than JSON, like
+-- the YAML encoder.
+stringTypeToText :: StringType s -> s -> Text
+stringTypeToText t s = case t of
+  StringTypePlain p _ -> plainStringToText p s
+  StringTypeDay -> aesonText s
+  StringTypeLocalTime -> aesonText s
+  StringTypeUTCTime -> aesonText s
+  StringTypeTimeOfDay -> aesonText s
+  StringTypeZonedTime -> aesonText s
+  where
+    aesonText :: (ToJSON a) => a -> Text
+    aesonText a = case JSON.toJSON a of
+      JSON.String text -> text
+      -- aeson writes every time type as a string.
+      v -> error $ "stringTypeToText: aeson did not write a string, but " <> show v
+
+-- | Read a string of the type that a 'StringType' stands for from its text, as aeson does.
+--
+-- This doesn't check the length bounds: see 'checkStringBounds'.
+stringTypeFromText :: StringType s -> Text -> Either String s
+stringTypeFromText t text = case t of
+  StringTypePlain p _ -> Right (plainStringFromText p text)
+  StringTypeDay -> fromAesonText
+  StringTypeLocalTime -> fromAesonText
+  StringTypeUTCTime -> fromAesonText
+  StringTypeTimeOfDay -> fromAesonText
+  StringTypeZonedTime -> fromAesonText
+  where
+    fromAesonText :: (FromJSON a) => Either String a
+    fromAesonText = JSON.parseEither JSON.parseJSON (JSON.String text)
+
+-- | Bounds on the number of items in an array, both inclusive.
+--
+-- These are checked and documented.
+type ArrayBounds = Bounds Word
+
+-- | Check the number of items in an array against its bounds.
+checkArrayBounds :: ArrayBounds -> Vector a -> Either String (Vector a)
+checkArrayBounds bounds v = v <$ checkLength bounds (compare len) (unwords ["Array of", show len, "items"])
+  where
+    len = fromIntegral (V.length v) :: Word
+
+-- | Check a length against bounds, without looking at it if there are none.
+--
+-- The length is given as a function that compares it with a number, so that
+-- it is only computed as far as it needs to be.  What has the length is only
+-- described in the error.
+checkLength :: Bounds Word -> (Word -> Ordering) -> String -> Either String ()
+checkLength Bounds {..} compareLengthTo what = do
+  case boundsLower of
+    Just lo | compareLengthTo lo == LT -> Left $ unwords [what, "is shorter than the lower bound", show lo]
+    _ -> Right ()
+  case boundsUpper of
+    Just hi | compareLengthTo hi == GT -> Left $ unwords [what, "is longer than the upper bound", show hi]
+    _ -> Right ()
+
+-- | Compare a length with a number, using a comparison that takes a bounded
+-- type, like 'T.compareLength'.
+--
+-- A number that doesn't fit in that type is more than any length.
+compareLengthWith :: forall i. (Integral i, Bounded i) => (i -> Ordering) -> Word -> Ordering
+compareLengthWith compareTo n
+  | toInteger n > toInteger (maxBound :: i) = LT
+  | otherwise = compareTo (fromIntegral n)
+
+-- | The documentation of a value codec: descriptions, a title and an example.
+--
+-- These are documentation only: they are not checked during decoding.
+-- Interpreters that have no place for a kind of doc ignore it.
+--
+-- Docs combine with '<>', outer docs first:
+--
+-- * all the descriptions are kept, the outer ones first;
+-- * the outer title and example win, because they describe the more specific use.
+--
+-- The example is a value that the codec encodes when its documentation is
+-- made, so it always fits the codec.
+--
+-- Formats aren't here, because they say what the value looks like: see
+-- 'StringType'.
+data Docs a = Docs
+  { -- | Human-readable descriptions, outermost first
+    docsDescriptions :: [Text],
+    -- | A short title for the schema
+    docsTitle :: Maybe Text,
+    -- | An example value
+    docsExample :: Maybe a
+  }
+  deriving (Show, Eq, Functor, Generic)
+
+instance Semigroup (Docs a) where
+  Docs ds1 t1 e1 <> Docs ds2 t2 e2 = Docs (ds1 <> ds2) (t1 <|> t2) (e1 <|> e2)
+
+instance Monoid (Docs a) where
+  mempty = Docs [] Nothing Nothing
+
+-- | Docs with one description.
+descriptionDocs :: Text -> Docs a
+descriptionDocs t = mempty {docsDescriptions = [t]}
+
+-- | The descriptions of docs as one text, one per line, if there are any.
+docsDescription :: Docs a -> Maybe Text
+docsDescription ds = case docsDescriptions ds of
+  [] -> Nothing
+  ts -> Just (T.intercalate (T.singleton '\n') ts)
+
+-- | Whether there are no docs.
+nullDocs :: Docs a -> Bool
+nullDocs (Docs ds t e) = null ds && null t && null e
+
+-- | The docs of an 'EitherCodec'.
+--
+-- Only a union of values has docs: an object codec has nowhere to show them.
+data UnionDocs context a where
+  UnionDocs :: Docs a -> UnionDocs JSON.Value a
+  NoUnionDocs :: UnionDocs context a
+
+deriving instance (Show a) => Show (UnionDocs context a)
+
+-- | The docs of a union, which are 'mempty' for a union of objects.
+unionDocs :: UnionDocs context a -> Docs a
+unionDocs = \case
+  UnionDocs d -> d
+  NoUnionDocs -> mempty
 
 data Bounds a = Bounds
   { -- | Lower bound, inclusive
@@ -352,39 +607,524 @@ checkBounds Bounds {..} s =
       Just hi | s > hi -> Left $ unwords ["Number", show s, "is bigger than the upper bound", show hi]
       _ -> Right s
 
-data IntegerBoundsSymbolic
-  = BitUInt !Word8 -- w bit unsigned int
-  | BitSInt !Word8 -- w bit signed int
-  | OtherIntegerBounds !(Maybe IntegerSymbolic) !(Maybe IntegerSymbolic)
+-- | Check that an integer is a multiple of the given one, if there is one.
+--
+-- A multiple of @0@ is not checked.
+checkMultipleOf :: (Integral i, Show i) => Maybe i -> i -> Either String i
+checkMultipleOf mm i = case mm of
+  Just m
+    | m /= 0,
+      i `rem` m /= 0 ->
+        Left $ unwords ["Number", show i, "is not a multiple of", show m]
+  _ -> Right i
 
-guessIntegerBoundsSymbolic :: Bounds Integer -> IntegerBoundsSymbolic
-guessIntegerBoundsSymbolic Bounds {..} =
-  case (guessIntegerSymbolic <$> boundsLower, guessIntegerSymbolic <$> boundsUpper) of
-    (Just Zero, Just (PowerOf2MinusOne w)) -> BitUInt w
-    (Just (MinusPowerOf2 w1), Just (PowerOf2MinusOne w2)) | w1 == w2 -> BitSInt (succ w1)
-    (l, u) -> OtherIntegerBounds l u
+-- | Which Haskell integer type a 'ScientificTypeIntegral' number is.
+--
+-- Interpreters match on this to find out the type: see 'withIntegralType'.
+-- The decoders use aeson's instance for the type, which checks its range.
+-- For 'Integer' and 'Natural', aeson refuses a number with an exponent above
+-- @1024@, so that a number like @1e1000000000@ isn't turned into an integer
+-- with a billion digits.
+data IntegralType i where
+  IntegralTypeInteger :: IntegralType Integer
+  IntegralTypeNatural :: IntegralType Natural
+  IntegralTypeInt :: IntegralType Int
+  IntegralTypeInt8 :: IntegralType Int8
+  IntegralTypeInt16 :: IntegralType Int16
+  IntegralTypeInt32 :: IntegralType Int32
+  IntegralTypeInt64 :: IntegralType Int64
+  IntegralTypeWord :: IntegralType Word
+  IntegralTypeWord8 :: IntegralType Word8
+  IntegralTypeWord16 :: IntegralType Word16
+  IntegralTypeWord32 :: IntegralType Word32
+  IntegralTypeWord64 :: IntegralType Word64
 
-data IntegerSymbolic
-  = Zero
-  | PowerOf2 !Word8 -- 2^w
-  | PowerOf2MinusOne !Word8 -- 2^w -1
-  | MinusPowerOf2 !Word8 -- - 2^w
-  | MinusPowerOf2MinusOne !Word8 -- - (2^w -1)
-  | OtherInteger !Integer
+deriving instance Show (IntegralType i)
 
-guessIntegerSymbolic :: Integer -> IntegerSymbolic
-guessIntegerSymbolic i =
-  let log2Rounded :: Word8
-      log2Rounded = round (logBase 2 (fromInteger (abs i)) :: Double)
-      guess :: Integer
-      guess = 2 ^ log2Rounded
-   in if
-        | i == 0 -> Zero
-        | guess == i -> PowerOf2 log2Rounded
-        | (guess - 1) == i -> PowerOf2MinusOne log2Rounded
-        | -guess == i -> MinusPowerOf2 log2Rounded
-        | -(guess - 1) == i -> MinusPowerOf2MinusOne log2Rounded
-        | otherwise -> OtherInteger i
+-- | Use the instances of the integer type that an 'IntegralType' stands for.
+--
+-- Each branch of the @case@ knows the type, so it has its instances.
+withIntegralType :: IntegralType i -> ((Integral i, Show i, FromJSON i, ToJSON i) => r) -> r
+withIntegralType t r = case t of
+  IntegralTypeInteger -> r
+  IntegralTypeNatural -> r
+  IntegralTypeInt -> r
+  IntegralTypeInt8 -> r
+  IntegralTypeInt16 -> r
+  IntegralTypeInt32 -> r
+  IntegralTypeInt64 -> r
+  IntegralTypeWord -> r
+  IntegralTypeWord8 -> r
+  IntegralTypeWord16 -> r
+  IntegralTypeWord32 -> r
+  IntegralTypeWord64 -> r
+
+-- | The range of the integer type that an 'IntegralType' stands for.
+integralTypeBounds :: IntegralType i -> Bounds i
+integralTypeBounds = \case
+  IntegralTypeInteger -> emptyBounds
+  IntegralTypeNatural -> Bounds {boundsLower = Just 0, boundsUpper = Nothing}
+  IntegralTypeInt -> boundedBounds
+  IntegralTypeInt8 -> boundedBounds
+  IntegralTypeInt16 -> boundedBounds
+  IntegralTypeInt32 -> boundedBounds
+  IntegralTypeInt64 -> boundedBounds
+  IntegralTypeWord -> boundedBounds
+  IntegralTypeWord8 -> boundedBounds
+  IntegralTypeWord16 -> boundedBounds
+  IntegralTypeWord32 -> boundedBounds
+  IntegralTypeWord64 -> boundedBounds
+
+-- | Which floating point type a 'NumberTypeIEEE754' number is.
+data FloatingType f where
+  FloatingTypeDouble :: FloatingType Double
+  FloatingTypeFloat :: FloatingType Float
+
+deriving instance Show (FloatingType f)
+
+-- | Use the instances of the floating point type that a 'FloatingType' stands for.
+withFloatingType :: FloatingType f -> ((RealFloat f, Show f, FromJSON f, ToJSON f) => r) -> r
+withFloatingType t r = case t of
+  FloatingTypeDouble -> r
+  FloatingTypeFloat -> r
+
+-- | The name of the floating point type that a 'FloatingType' stands for.
+floatingTypeName :: FloatingType f -> String
+floatingTypeName = \case
+  FloatingTypeDouble -> "Double"
+  FloatingTypeFloat -> "Float"
+
+-- | Which Haskell type a 'NumberCodec' decodes a @number@ value as, and
+-- encodes it from, with its bounds.
+--
+-- 'NumberCodec' hides the type, so interpreters match on this to find out
+-- which type it is: see 'withNumberType'.
+data NumberType n where
+  -- | A number of a type whose every value is a 'Scientific': an integer
+  -- type or 'Scientific'.
+  --
+  -- Its values and its bounds can always be converted to a 'Scientific':
+  -- see 'scientificTypeToScientific'.
+  NumberTypeIsScientific ::
+    !(ScientificType n) ->
+    -- | Bounds for the number, these are checked and documented
+    !(Bounds n) ->
+    NumberType n
+  -- | A 'Double' or 'Float', with the values that aren't finite that it
+  -- decodes and documents, and its bounds.
+  --
+  -- It decodes and documents numbers within the finite range of the type
+  -- and its bounds, and the values that aren't finite that its options
+  -- allow, as strings: see 'ieee754NonFinite'.  It encodes every value,
+  -- whatever the options and the bounds: see 'numberTypeToJSON'.
+  --
+  -- Its bounds are finite, so they can always be converted to a
+  -- 'Scientific', but its values can't: see 'floatToScientific'.
+  NumberTypeIEEE754 ::
+    !(FloatingType f) ->
+    !NonFiniteOptions ->
+    -- | Bounds for the number, these are checked and documented: see
+    -- 'toFiniteLowerBound' and 'toFiniteUpperBound', or 'toFiniteLowerBoundTH'
+    -- and 'toFiniteUpperBoundTH' to check them when the code compiles.  A
+    -- bound on a side also stops the infinity on that side from decoding.
+    !(Bounds (Finite f)) ->
+    NumberType f
+
+-- | Shown as the derived instance would be.  It can't be derived: showing
+-- the bounds needs the 'Show' instance that 'withScientificType' or
+-- 'withFloatingType' provides.
+instance Show (NumberType n) where
+  showsPrec d = \case
+    NumberTypeIsScientific t bounds ->
+      withScientificType t $
+        showParen (d > 10) $
+          showString "NumberTypeIsScientific " . showsPrec 11 t . showString " " . showsPrec 11 bounds
+    NumberTypeIEEE754 t o bounds ->
+      withFloatingType t $
+        showParen (d > 10) $
+          showString "NumberTypeIEEE754 "
+            . showsPrec 11 t
+            . showString " "
+            . showsPrec 11 o
+            . showString " "
+            . showsPrec 11 bounds
+
+-- | Which Haskell type a 'NumberTypeIsScientific' number is: a type whose
+-- every value is a 'Scientific'.
+data ScientificType n where
+  -- | An integer of the type that the 'IntegralType' stands for
+  ScientificTypeIntegral ::
+    !(IntegralType i) ->
+    -- | multipleOf: the integer must be a multiple of this, if it is given,
+    -- and not @0@.  This is checked and documented.
+    !(Maybe i) ->
+    ScientificType i
+  -- | Any number that JSON can hold
+  ScientificTypeScientific ::
+    -- | minimumExponent: if it is given, the number must be a multiple of
+    -- @10 ^ minimumExponent@.
+    -- This is the smallest power of ten the number may have a digit for:
+    -- @-2@ allows two decimal places.
+    -- It is checked, without dividing, see 'isMultipleOfPowerOfTen', and
+    -- documented as a @multipleOf@.
+    --
+    -- Only 'Scientific' has this: 'Double' and 'Float' are binary, so a
+    -- decimal like @0.1@ isn't exact in them.
+    !(Maybe Int) ->
+    ScientificType Scientific
+
+-- | Shown as the derived instance would be.  It can't be derived: showing the
+-- @multipleOf@ of a 'ScientificTypeIntegral' needs the 'Show' instance that
+-- 'withIntegralType' provides.
+instance Show (ScientificType n) where
+  showsPrec d = \case
+    ScientificTypeIntegral t mm ->
+      withIntegralType t $
+        showParen (d > 10) $
+          showString "ScientificTypeIntegral " . showsPrec 11 t . showString " " . showsPrec 11 mm
+    ScientificTypeScientific me ->
+      showParen (d > 10) $ showString "ScientificTypeScientific " . showsPrec 11 me
+
+-- | Use the instances of the type that a 'NumberType' stands for.
+withNumberType :: NumberType n -> ((Show n, Ord n, ToJSON n) => r) -> r
+withNumberType t r = case t of
+  NumberTypeIsScientific st _ -> withScientificType st r
+  NumberTypeIEEE754 ft _ _ -> withFloatingType ft r
+
+-- | Use the instances of the type that a 'ScientificType' stands for.
+withScientificType :: ScientificType n -> ((Show n, Ord n, ToJSON n) => r) -> r
+withScientificType t r = case t of
+  ScientificTypeIntegral it _ -> withIntegralType it r
+  ScientificTypeScientific _ -> r
+
+-- | Check a number against what its type says it must be a multiple of: the
+-- @multipleOf@ of an integer, or the minimum exponent of a 'Scientific'.
+scientificTypeCheckMultiple :: ScientificType n -> n -> Either String n
+scientificTypeCheckMultiple t n = case t of
+  ScientificTypeIntegral it mm -> withIntegralType it (checkMultipleOf mm n)
+  ScientificTypeScientific me -> checkMinimumExponent me n
+
+-- | The number that a number of this type is documented as a multiple of, if
+-- any: the @multipleOf@ of an integer, or @10 ^ minimumExponent@ for a
+-- 'Scientific'.
+scientificTypeMultipleOf :: ScientificType n -> Maybe n
+scientificTypeMultipleOf = \case
+  ScientificTypeIntegral it mm -> withIntegralType it (abs <$> mm)
+  ScientificTypeScientific me -> minimumExponentMultipleOf me
+
+-- | The range of the type that a 'ScientificType' stands for: the range of
+-- an integer type.  A 'Scientific' has none.
+scientificTypeRange :: ScientificType n -> Bounds n
+scientificTypeRange = \case
+  ScientificTypeIntegral it _ -> integralTypeBounds it
+  ScientificTypeScientific _ -> emptyBounds
+
+-- | The bounds that a number is documented with: its own bounds, and the
+-- range of its type on a side where it has none, see 'scientificTypeRange'.
+--
+-- Its own bounds are values of its type, so they are always within that range.
+effectiveScientificBounds :: ScientificType n -> Bounds n -> Bounds n
+effectiveScientificBounds t bounds =
+  Bounds
+    { boundsLower = boundsLower bounds <|> boundsLower range,
+      boundsUpper = boundsUpper bounds <|> boundsUpper range
+    }
+  where
+    range = scientificTypeRange t
+
+-- | A number of the type that a 'ScientificType' stands for, as a 'Scientific'.
+scientificTypeToScientific :: ScientificType n -> n -> Scientific
+scientificTypeToScientific = \case
+  ScientificTypeIntegral t _ -> withIntegralType t fromIntegral
+  ScientificTypeScientific _ -> id
+
+-- | The bounds that a number is documented with, as 'Scientific's.
+--
+-- An integer or a 'Scientific' has the bounds of 'effectiveScientificBounds',
+-- and a 'Double' or 'Float' its own bounds, which are finite.
+numberTypeScientificBounds :: NumberType n -> Bounds Scientific
+numberTypeScientificBounds = \case
+  NumberTypeIsScientific t bounds -> scientificTypeToScientific t <$> effectiveScientificBounds t bounds
+  NumberTypeIEEE754 t _ bounds -> withFloatingType t (finiteToScientific <$> bounds)
+
+-- | The number that a number of this type is documented as a multiple of, if
+-- any, as a 'Scientific': see 'scientificTypeMultipleOf'.  A 'Double' or
+-- 'Float' has none.
+numberTypeScientificMultipleOf :: NumberType n -> Maybe Scientific
+numberTypeScientificMultipleOf = \case
+  NumberTypeIsScientific t _ -> scientificTypeToScientific t <$> scientificTypeMultipleOf t
+  NumberTypeIEEE754 {} -> Nothing
+
+-- | A 'Double' or 'Float' as a 'Scientific', or which value it is if it isn't
+-- finite.
+--
+-- A finite number is converted with 'fromFloatDigits', which gives the
+-- shortest digits that are the same number.
+--
+-- >>> map floatToScientific [1.5, 0 / 0 :: Double]
+-- [Right 1.5,Left NotANumber]
+floatToScientific :: (RealFloat f) => f -> Either NonFinite Scientific
+floatToScientific f = maybe (Right (Scientific.fromFloatDigits f)) Left (nonFiniteOf f)
+
+-- | Convert a 'Scientific' read from JSON to the type that a 'ScientificType'
+-- stands for.
+--
+-- An integer is converted with aeson's instance for its type, which checks
+-- its range, and fails with aeson's message: see 'IntegralType'.
+--
+-- This is safe for numbers with any exponent.
+scientificTypeFromScientific :: ScientificType n -> Scientific -> Either String n
+scientificTypeFromScientific t s = case t of
+  ScientificTypeIntegral it _ -> withIntegralType it $ case JSON.parse JSON.parseJSON (JSON.Number s) of
+    JSON.Success i -> Right i
+    JSON.Error err -> Left err
+  ScientificTypeScientific _ -> Right s
+
+-- | Convert a 'Scientific' read from JSON to the floating point type that a
+-- 'FloatingType' stands for.
+--
+-- It is converted as aeson does, with 'toBoundedRealFloat' rather than
+-- 'toRealFloat', so that a number outside the finite range of the type,
+-- like @1e400@, fails instead of becoming infinity.  A number too small for
+-- the type, like @1e-400@, becomes @0@, as it does in aeson.
+-- A 'Scientific' has no negative zero, so @-0.0@ becomes @0.0@, as in aeson.
+--
+-- This is safe for numbers with any exponent.
+ieee754FromScientific :: FloatingType f -> Scientific -> Either String f
+ieee754FromScientific t s =
+  withFloatingType t $
+    -- 'toBoundedRealFloat' only checks the exponent, so a number just
+    -- above the largest 'Float', like @1e39@, can still come out as infinity.
+    case either id id (Scientific.toBoundedRealFloat s) of
+      f
+        | isInfinite f -> Left $ unwords ["Number", show s, "is outside the range of", floatingTypeName t]
+        | otherwise -> Right f
+
+-- | Convert a 'Scientific' read from JSON to the type that a 'NumberType'
+-- stands for, and check it against its bounds, and against what it must be
+-- a multiple of.
+numberTypeCheck :: NumberType n -> Scientific -> Either String n
+numberTypeCheck t s = case t of
+  NumberTypeIsScientific st bounds ->
+    withScientificType st $
+      scientificTypeFromScientific st s >>= checkBounds bounds >>= scientificTypeCheckMultiple st
+  NumberTypeIEEE754 ft _ bounds ->
+    withFloatingType ft $
+      ieee754FromScientific ft s >>= checkBounds (unFinite <$> bounds)
+
+-- | Encode a number of the type that a 'NumberType' stands for.
+--
+-- A finite number is a JSON number.  JSON has no number for @NaN@ or the
+-- infinities of a 'Double' or 'Float', so they are the strings @"NaN"@,
+-- @"Infinity"@ and @"-Infinity"@, the names that JSON5 uses.  Every codec of
+-- a 'Double' or 'Float' encodes them, but only one whose 'NonFiniteOptions'
+-- allow them decodes and documents them.
+--
+-- aeson writes the text of the numbers in a 'JSON.Value' itself, so it may
+-- differ from that of 'numberTypeToEncoding' for a 'Scientific', 'Double' or
+-- 'Float'.
+numberTypeToJSON :: NumberType n -> n -> JSON.Value
+numberTypeToJSON t n = case t of
+  NumberTypeIsScientific st _ -> JSON.Number (scientificTypeToScientific st n)
+  NumberTypeIEEE754 ft _ _ ->
+    withFloatingType ft $ either (JSON.String . nonFiniteText) JSON.Number (floatToScientific n)
+
+-- | Like 'numberTypeToJSON', as an encoding.
+--
+-- An integer is written as aeson writes it.  A 'Scientific', 'Double' or
+-- 'Float' is written in the canonical form of RFC 8785: see
+-- 'canonicalNumberText'.
+numberTypeToEncoding :: NumberType n -> n -> JSON.Encoding
+numberTypeToEncoding t n = case t of
+  NumberTypeIsScientific (ScientificTypeIntegral it _) _ -> withIntegralType it (JSON.toEncoding n)
+  NumberTypeIsScientific (ScientificTypeScientific _) _ -> canonicalNumberEncoding n
+  NumberTypeIEEE754 ft _ _ ->
+    withFloatingType ft $
+      either (JSON.toEncoding . nonFiniteText) canonicalNumberEncoding (floatToScientific n)
+
+-- | How a serialiser writes the text of a number: see 'numberText'.
+--
+-- The styles only differ in where a decimal point is written.  Every style
+-- writes the sign of an exponent, as the canonical form does.
+data NumberTextStyle
+  = -- | The canonical form of RFC 8785: @5@, @1.5@, @1e+21@
+    NumberTextCanonical
+  | -- | The canonical form, with a decimal point before an exponent: @5@,
+    -- @1.5@, @1.0e+21@.  YAML 1.1 only reads a number with an exponent as a
+    -- float when it has a decimal point.
+    NumberTextYaml
+  | -- | Always with a decimal point: @5.0@, @1.5@, @1.0e+21@.  Nix only reads a
+    -- number with a decimal point as a float.
+    NumberTextNixFloat
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | The text of a number in a 'NumberTextStyle', with all of its digits.
+--
+-- A number is written out in full when its decimal point is within 21
+-- places of its first digit, and otherwise with an exponent, as in the
+-- canonical form of RFC 8785.  So this is safe for numbers with any
+-- exponent: it never writes out a long run of zeros.
+--
+-- >>> map (numberText NumberTextCanonical) [0, 5, 1.5, 1e20, 1e21, 1e-6, 1e-7, -2.5e300]
+-- ["0","5","1.5","100000000000000000000","1e+21","0.000001","1e-7","-2.5e+300"]
+-- >>> map (numberText NumberTextYaml) [0, 5, 1.5, 1e21, 1e-7, -2.5e300]
+-- ["0","5","1.5","1.0e+21","1.0e-7","-2.5e+300"]
+-- >>> map (numberText NumberTextNixFloat) [0, 5, 1.5, 1e20, 1e21]
+-- ["0.0","5.0","1.5","100000000000000000000.0","1.0e+21"]
+-- >>> numberText NumberTextCanonical (scientific 1 1000000000)
+-- "1e+1000000000"
+numberText :: NumberTextStyle -> Scientific -> Text
+numberText style s = LT.toStrict (TB.toLazyText builder)
+  where
+    normalised = Scientific.normalize s
+    c = Scientific.coefficient normalised
+    e = Scientific.base10Exponent normalised
+    -- The number of digits, and the position of the decimal point after the
+    -- first of them, as 'Scientific.toDecimalDigits' gives it.
+    k = if c == 0 then 1 else integerLog10 (abs c) + 1
+    n = e + k
+    (pointInMantissa, pointInWhole) = case style of
+      NumberTextCanonical -> (False, False)
+      NumberTextYaml -> (True, False)
+      NumberTextNixFloat -> (True, True)
+    builder
+      | n <= -6 || n > 21 =
+          -- The mantissa is between 1 and 10, so a single digit is whole.
+          formatScientificBuilder Fixed (if k == 1 && not pointInMantissa then Just 0 else Nothing) (scientific c (1 - k))
+            <> TB.singleton 'e'
+            <> TB.singleton (if n >= 1 then '+' else '-')
+            <> TB.decimal (abs (n - 1))
+      | e >= 0 && not pointInWhole = formatScientificBuilder Fixed (Just 0) s
+      | otherwise = formatScientificBuilder Fixed Nothing s
+
+-- | The text of a number in the canonical form of RFC 8785: the form of
+-- JavaScript's @Number.prototype.toString@, with all of the number's digits.
+--
+-- > canonicalNumberText = numberText NumberTextCanonical
+canonicalNumberText :: Scientific -> Text
+canonicalNumberText = numberText NumberTextCanonical
+
+-- | Like 'canonicalNumberText', as an encoding.
+canonicalNumberEncoding :: Scientific -> JSON.Encoding
+canonicalNumberEncoding = unsafeToEncoding . TE.encodeUtf8Builder . canonicalNumberText
+
+-- | A value of a 'Double' or 'Float' that isn't a finite number.
+data NonFinite = NotANumber | PositiveInfinity | NegativeInfinity
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | Which value a number is, if it isn't finite.
+nonFiniteOf :: (RealFloat f) => f -> Maybe NonFinite
+nonFiniteOf x
+  | isNaN x = Just NotANumber
+  | isInfinite x = Just (if x > 0 then PositiveInfinity else NegativeInfinity)
+  | otherwise = Nothing
+
+-- | The number that a 'NonFinite' stands for.
+fromNonFinite :: (RealFloat f) => NonFinite -> f
+fromNonFinite = \case
+  NotANumber -> 0 / 0
+  PositiveInfinity -> 1 / 0
+  NegativeInfinity -> -(1 / 0)
+
+-- | The name of a 'NonFinite' in JSON: @"NaN"@, @"Infinity"@ or
+-- @"-Infinity"@, the names that JSON5 uses.
+nonFiniteText :: NonFinite -> Text
+nonFiniteText =
+  T.pack . \case
+    NotANumber -> "NaN"
+    PositiveInfinity -> "Infinity"
+    NegativeInfinity -> "-Infinity"
+
+-- | Which values that aren't finite a codec of a 'Double' or 'Float' decodes
+-- and documents: see 'NumberTypeIEEE754'.
+--
+-- They are encoded either way.
+data NonFiniteOptions = NonFiniteOptions
+  { -- | Decode and document @"NaN"@
+    nonFiniteAllowNaN :: !Bool,
+    -- | Decode and document @"Infinity"@ and @"-Infinity"@, as far as the
+    -- bounds allow: @"Infinity"@ with no upper bound, and @"-Infinity"@ with
+    -- no lower bound
+    nonFiniteAllowInfinities :: !Bool
+  }
+  deriving (Show, Eq, Generic)
+
+-- | Neither @NaN@ nor the infinities are decoded or documented, as in
+-- 'doubleCodec' and 'floatCodec'.
+defaultNonFiniteOptions :: NonFiniteOptions
+defaultNonFiniteOptions = NonFiniteOptions {nonFiniteAllowNaN = False, nonFiniteAllowInfinities = False}
+
+-- | Whether the options allow a value that isn't finite, whatever the bounds.
+nonFiniteAllowed :: NonFiniteOptions -> NonFinite -> Bool
+nonFiniteAllowed NonFiniteOptions {..} = \case
+  NotANumber -> nonFiniteAllowNaN
+  PositiveInfinity -> nonFiniteAllowInfinities
+  NegativeInfinity -> nonFiniteAllowInfinities
+
+-- | The values that aren't finite that a 'Double' or 'Float' with these
+-- options and bounds decodes and documents: those that its options allow,
+-- and an infinity only on a side with no bound.
+ieee754NonFinite :: NonFiniteOptions -> Bounds (Finite f) -> [NonFinite]
+ieee754NonFinite o bounds = filter (\v -> nonFiniteAllowed o v && withinBounds v) [minBound .. maxBound]
+  where
+    withinBounds = \case
+      NotANumber -> True
+      PositiveInfinity -> isNothing (boundsUpper bounds)
+      NegativeInfinity -> isNothing (boundsLower bounds)
+
+-- | The number that a value that isn't finite stands for, of the floating
+-- point type that a 'FloatingType' stands for.
+ieee754FromNonFinite :: FloatingType f -> NonFinite -> f
+ieee754FromNonFinite t = withFloatingType t fromNonFinite
+
+-- | The value that isn't finite that a name stands for: see 'nonFiniteText'.
+nonFiniteFromText :: Text -> Maybe NonFinite
+nonFiniteFromText s = lookup s [(nonFiniteText v, v) | v <- [minBound .. maxBound]]
+
+-- | The power of ten a number must be a multiple of, if any: only 'Scientific' numbers can have one.
+scientificTypeMinimumExponent :: ScientificType n -> Maybe Int
+scientificTypeMinimumExponent = \case
+  ScientificTypeIntegral _ _ -> Nothing
+  ScientificTypeScientific me -> me
+
+-- | Whether a number is a multiple of @10 ^ e@.
+--
+-- This doesn't divide.  'normalize' moves the trailing zeros of the
+-- coefficient into the exponent, and then the number is a multiple of
+-- @10 ^ e@ exactly when its exponent is at least @e@.  Zero is a multiple of
+-- everything, but normalises to an exponent of @0@, so it is checked on its
+-- own.
+--
+-- This is safe for any exponent: 'normalize' only works on the coefficient,
+-- so @1e-1000000000@ is as quick to check as @1@.
+--
+-- >>> isMultipleOfPowerOfTen (-2) 1.25
+-- True
+-- >>> isMultipleOfPowerOfTen (-2) 1.255
+-- False
+-- >>> isMultipleOfPowerOfTen 1 (scientific 1500 (-1))
+-- True
+-- >>> isMultipleOfPowerOfTen 1 0
+-- True
+isMultipleOfPowerOfTen :: Int -> Scientific -> Bool
+isMultipleOfPowerOfTen e s =
+  let n = Scientific.normalize s
+   in Scientific.coefficient n == 0 || Scientific.base10Exponent n >= e
+
+-- | Check that a number is a multiple of @10 ^ e@, if there is an @e@.
+--
+-- >>> checkMinimumExponent (Just (-12)) (scientific 1 (-13))
+-- Left "Number 1.0e-13 is not a multiple of 1.0e-12"
+checkMinimumExponent :: Maybe Int -> Scientific -> Either String Scientific
+checkMinimumExponent me s = case me of
+  Just e
+    | not (isMultipleOfPowerOfTen e s) ->
+        Left $ unwords ["Number", show s, "is not a multiple of", show (scientific 1 e)]
+  _ -> Right s
+
+-- | The power of ten that a number must be a multiple of, if it must be one.
+minimumExponentMultipleOf :: Maybe Int -> Maybe Scientific
+minimumExponentMultipleOf = fmap (scientific 1)
 
 -- | What type of union the encoding uses
 data Union
@@ -435,38 +1175,60 @@ showCodecABit = ($ "") . (`evalState` S.empty) . go 0
   where
     go :: Int -> Codec context input output -> State (Set Text) ShowS
     go d = \case
-      NullCodec -> pure $ showString "NullCodec"
-      BoolCodec mName -> pure $ showParen (d > 10) $ showString "BoolCodec " . showsPrec 11 mName
-      StringCodec mName mbs -> pure $ showParen (d > 10) $ showString "StringCodec " . showsPrec 11 mName . showString " " . showsPrec 11 mbs
-      IntegerCodec mName mbs -> pure $ showParen (d > 10) $ showString "IntegerCodec " . showsPrec 11 mName . showString " " . showsPrec 11 mbs
-      NumberCodec mName mbs -> pure $ showParen (d > 10) $ showString "NumberCodec " . showsPrec 11 mName . showString " " . showsPrec 11 mbs
-      ArrayOfCodec mName c -> (\s -> showParen (d > 10) $ showString "ArrayOfCodec " . showsPrec 11 mName . showString " " . s) <$> go 11 c
-      ObjectOfCodec mName oc -> (\s -> showParen (d > 10) $ showString "ObjectOfCodec " . showsPrec 11 mName . showString " " . s) <$> go 11 oc
-      ValueCodec -> pure $ showString "ValueCodec"
-      MapCodec c -> (\s -> showParen (d > 10) $ showString "MapCodec" . s) <$> go 11 c
-      HashMapCodec c -> (\s -> showParen (d > 10) $ showString "HashMapCodec" . s) <$> go 11 c
-      EqCodec value c -> (\s -> showParen (d > 10) $ showString "EqCodec " . showsPrec 11 value . showString " " . s) <$> go 11 c
+      NullCodec ds ml -> pure $ showParen (d > 10) $ showString "NullCodec " . showsDocs ds . showsPrec 11 ml
+      VoidCodec ds
+        | nullDocs ds -> pure $ showString "VoidCodec"
+        | otherwise -> pure $ showParen (d > 10) $ showString "VoidCodec " . showsDocsValue ds
+      BoolCodec ds mName -> pure $ showParen (d > 10) $ showString "BoolCodec " . showsDocs ds . showsPrec 11 mName
+      StringCodec ds mName t -> pure $ showParen (d > 10) $ showString "StringCodec " . showsDocs ds . showsPrec 11 mName . showString " " . showsPrec 11 t
+      NumberCodec ds mName t -> pure $ showParen (d > 10) $ showString "NumberCodec " . showsDocs ds . showsPrec 11 mName . showString " " . showsPrec 11 t
+      ArrayOfCodec ds mName ab c -> (\s -> showParen (d > 10) $ showString "ArrayOfCodec " . showsDocs ds . showsPrec 11 mName . showString " " . showsPrec 11 ab . showString " " . s) <$> go 11 c
+      ObjectOfCodec ds mName oc -> (\s -> showParen (d > 10) $ showString "ObjectOfCodec " . showsDocs ds . showsPrec 11 mName . showString " " . s) <$> go 11 oc
+      ValueCodec ds
+        | nullDocs ds -> pure $ showString "ValueCodec"
+        | otherwise -> pure $ showParen (d > 10) $ showString "ValueCodec " . showsDocs ds . showString "_"
+      MapCodec ds ml c -> (\s -> showParen (d > 10) $ showString "MapCodec " . showsDocs ds . showsPrec 11 ml . showString " " . s) <$> go 11 c
+      HashMapCodec ds ml c -> (\s -> showParen (d > 10) $ showString "HashMapCodec " . showsDocs ds . showsPrec 11 ml . showString " " . s) <$> go 11 c
+      EqCodec ds value c -> (\s -> showParen (d > 10) $ showString "EqCodec " . showsDocs ds . showsPrec 11 value . showString " " . s) <$> go 11 c
       BimapCodec _ _ c -> (\s -> showParen (d > 10) $ showString "BimapCodec _ _ " . s) <$> go 11 c
-      EitherCodec u c1 c2 -> (\s1 s2 -> showParen (d > 10) $ showString "EitherCodec " . showsPrec 11 u . showString " " . s1 . showString " " . s2) <$> go 11 c1 <*> go 11 c2
+      EitherCodec ud u c1 c2 -> (\s1 s2 -> showParen (d > 10) $ showString "EitherCodec " . showsDocs (unionDocs ud) . showsPrec 11 u . showString " " . s1 . showString " " . s2) <$> go 11 c1 <*> go 11 c2
       DiscriminatedUnionCodec propertyName _ mapping -> do
         cs <- traverse (\(n, (_, c)) -> (\s -> showParen True $ shows n . showString ", " . s) <$> go 11 c) $ HashMap.toList mapping
         let csList = showString "[" . foldr (.) id (intersperse (showString ", ") cs) . showString "]"
         pure $ showParen (d > 10) $ showString "DiscriminatedUnionCodec " . showsPrec 11 propertyName . showString " _ " . csList
-      CommentCodec comment c -> (\s -> showParen (d > 10) $ showString "CommentCodec " . showsPrec 11 comment . showString " " . s) <$> go 11 c
       ReferenceCodec name c -> do
-        alreadySeen <- gets (S.member name)
+        alreadySeen <- gets (S.member (unSchemaName name))
         if alreadySeen
           then pure $ showParen (d > 10) $ showString "ReferenceCodec " . showsPrec 11 name
           else do
-            modify (S.insert name)
+            modify (S.insert (unSchemaName name))
             s <- go 11 c
             pure $ showParen (d > 10) $ showString "ReferenceCodec " . showsPrec 11 name . showString " " . s
-      RequiredKeyCodec k c mdoc -> (\s -> showParen (d > 10) $ showString "RequiredKeyCodec " . showsPrec 11 k . showString " " . showsPrec 11 mdoc . showString " " . s) <$> go 11 c
-      OptionalKeyCodec k c mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyCodec " . showsPrec 11 k . showString " " . showsPrec 11 mdoc . showString " " . s) <$> go 11 c
-      OptionalKeyWithDefaultCodec k c _ mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyWithDefaultCodec " . showsPrec 11 k . showString " " . s . showString " _ " . showsPrec 11 mdoc) <$> go 11 c
-      OptionalKeyWithOmittedDefaultCodec k c _ mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyWithOmittedDefaultCodec " . showsPrec 11 k . showString " " . s . showString " _ " . showsPrec 11 mdoc) <$> go 11 c
+      RequiredKeyCodec k c mdoc -> (\s -> showParen (d > 10) $ showString "RequiredKeyCodec " . showsPrec 11 k . showString " " . showsKeyDocs mdoc . showString " " . s) <$> go 11 c
+      OptionalKeyCodec k c mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyCodec " . showsPrec 11 k . showString " " . showsKeyDocs mdoc . showString " " . s) <$> go 11 c
+      OptionalKeyWithDefaultCodec k c _ mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyWithDefaultCodec " . showsPrec 11 k . showString " " . s . showString " _ " . showsKeyDocs mdoc) <$> go 11 c
+      OptionalKeyWithOmittedDefaultCodec k c _ mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyWithOmittedDefaultCodec " . showsPrec 11 k . showString " " . s . showString " _ " . showsKeyDocs mdoc) <$> go 11 c
       PureCodec _ -> pure $ showString "PureCodec _"
       ApCodec oc1 oc2 -> (\s1 s2 -> showParen (d > 10) $ showString "ApCodec " . s1 . showString " " . s2) <$> go 11 oc1 <*> go 11 oc2
+    -- Docs, followed by a space, if there are any.
+    -- Examples aren't shown: they are values of the codec's type.
+    showsDocs :: Docs a -> ShowS
+    showsDocs ds
+      | nullDocs ds = id
+      | otherwise = showsDocsValue ds . showString " "
+    -- The docs of a key.
+    showsKeyDocs :: Docs a -> ShowS
+    showsKeyDocs ds
+      | nullDocs ds = showString "mempty"
+      | otherwise = showsDocsValue ds
+    showsDocsValue :: Docs a -> ShowS
+    showsDocsValue ds =
+      showParen True $
+        showString "Docs "
+          . showsPrec 11 (docsDescriptions ds)
+          . showString " "
+          . showsPrec 11 (docsTitle ds)
+          . showString (if null (docsExample ds) then " Nothing" else " (Just _)")
 
 -- | Map the output part of a codec
 --
@@ -710,12 +1472,12 @@ eitherCodec = possiblyJointEitherCodec
 --
 -- This is a forward-compatible version of 'EitherCodec DisjointUnion'.
 --
--- > disjointEitherCodec = EitherCodec DisjointUnion
+-- > disjointEitherCodec = EitherCodec NoUnionDocs DisjointUnion
 disjointEitherCodec ::
   Codec context input1 output1 ->
   Codec context input2 output2 ->
   Codec context (Either input1 input2) (Either output1 output2)
-disjointEitherCodec = EitherCodec DisjointUnion
+disjointEitherCodec = EitherCodec NoUnionDocs DisjointUnion
 
 -- | Possibly joint either codec
 --
@@ -779,12 +1541,12 @@ disjointEitherCodec = EitherCodec DisjointUnion
 --
 -- This is a forward-compatible version of 'EitherCodec PossiblyJointUnion'.
 --
--- > possiblyJointEitherCodec = EitherCodec PossiblyJointUnion
+-- > possiblyJointEitherCodec = EitherCodec NoUnionDocs PossiblyJointUnion
 possiblyJointEitherCodec ::
   Codec context input1 output1 ->
   Codec context input2 output2 ->
   Codec context (Either input1 input2) (Either output1 output2)
-possiblyJointEitherCodec = EitherCodec PossiblyJointUnion
+possiblyJointEitherCodec = EitherCodec NoUnionDocs PossiblyJointUnion
 
 -- | Discriminator value used in 'DiscriminatedUnionCodec'
 type Discriminator = Text
@@ -823,7 +1585,7 @@ mapToDecoder f = dimapCodec f absurd
 --
 -- This is a forward-compatible version of 'DiscriminatedUnionCodec'.
 --
--- > discriminatedUnionCodec = 'DiscriminatedUnionCodec'
+-- > discriminatedUnionCodec pn enc m = 'DiscriminatedUnionCodec' ('KeyName' pn) enc (first 'SchemaName' <$> m)
 discriminatedUnionCodec ::
   -- | propertyName
   Text ->
@@ -836,9 +1598,12 @@ discriminatedUnionCodec ::
   -- The 'Text' field is the name to use for the object schema.
   --
   -- Use 'mapToDecoder' to produce the 'ObjectCodec's.
+  --
+  -- This must not be empty.  With an empty 'HashMap', the codec rejects
+  -- every value when decoding, and its documentation is undefined.
   HashMap Discriminator (Text, ObjectCodec Void output) ->
   ObjectCodec input output
-discriminatedUnionCodec = DiscriminatedUnionCodec
+discriminatedUnionCodec pn enc m = DiscriminatedUnionCodec (KeyName pn) enc (first SchemaName <$> m)
 
 -- | Map a codec's input and output types.
 --
@@ -880,9 +1645,35 @@ bimapCodec f g =
 --
 -- This is a forward-compatible version of 'ArrayOfCodec' without a name.
 --
--- > vectorCodec = ArrayOfCodec Nothing
+-- > vectorCodec = ArrayOfCodec mempty Nothing emptyBounds
 vectorCodec :: ValueCodec input output -> ValueCodec (Vector input) (Vector output)
-vectorCodec = ArrayOfCodec Nothing
+vectorCodec = ArrayOfCodec mempty Nothing emptyBounds
+
+-- | Vector codec with bounds on the number of items
+--
+--
+-- === Example usage
+--
+-- >>> let c = vectorWithBoundsCodec (Bounds (Just 1) (Just 2)) (codec :: JSONCodec Int)
+-- >>> JSON.parseMaybe (parseJSONVia c) (Array (Vector.fromList [Number 1, Number 2]))
+-- Just [1,2]
+-- >>> JSON.parseMaybe (parseJSONVia c) (Array Vector.empty)
+-- Nothing
+--
+--
+-- ==== API Note
+--
+-- This is a forward-compatible version of 'ArrayOfCodec' without a name.
+--
+-- > vectorWithBoundsCodec bounds = ArrayOfCodec mempty Nothing bounds
+vectorWithBoundsCodec :: ArrayBounds -> ValueCodec input output -> ValueCodec (Vector input) (Vector output)
+vectorWithBoundsCodec = ArrayOfCodec mempty Nothing
+
+-- | List codec with bounds on the number of items
+--
+-- This is the list version of 'vectorWithBoundsCodec'.
+listWithBoundsCodec :: ArrayBounds -> ValueCodec input output -> ValueCodec [input] [output]
+listWithBoundsCodec ab = dimapCodec V.toList V.fromList . vectorWithBoundsCodec ab
 
 -- | List codec
 --
@@ -903,7 +1694,7 @@ listCodec = dimapCodec V.toList V.fromList . vectorCodec
 
 -- Some restricted constructors
 optionalKeyCodec :: Text -> ValueCodec input output -> Maybe Text -> ObjectCodec (Maybe input) (Maybe output)
-optionalKeyCodec = OptionalKeyCodec
+optionalKeyCodec k c md = OptionalKeyCodec (KeyName k) c (maybe mempty descriptionDocs md)
 
 optionalKeyWithDefaultCodec ::
   -- | Key
@@ -915,7 +1706,7 @@ optionalKeyWithDefaultCodec ::
   -- | Documentation
   Maybe Text ->
   ObjectCodec value value
-optionalKeyWithDefaultCodec = OptionalKeyWithDefaultCodec
+optionalKeyWithDefaultCodec k c d md = OptionalKeyWithDefaultCodec (KeyName k) c d (maybe mempty descriptionDocs md)
 
 -- | Build a codec for nonempty lists of values from a codec for a single value.
 --
@@ -930,7 +1721,7 @@ optionalKeyWithDefaultCodec = OptionalKeyWithDefaultCodec
 --
 -- This is the non-empty list version of 'vectorCodec'.
 nonEmptyCodec :: ValueCodec input output -> ValueCodec (NonEmpty input) (NonEmpty output)
-nonEmptyCodec = bimapCodec parseNonEmptyList NE.toList . listCodec
+nonEmptyCodec = bimapCodec parseNonEmptyList NE.toList . listWithBoundsCodec (Bounds (Just 1) Nothing)
   where
     parseNonEmptyList l = case NE.nonEmpty l of
       Nothing -> Left "Expected a nonempty list, but got an empty list."
@@ -1025,7 +1816,7 @@ requiredFieldWith ::
   -- | Documentation
   Text ->
   ObjectCodec input output
-requiredFieldWith key c doc = RequiredKeyCodec key c (Just doc)
+requiredFieldWith key c doc = RequiredKeyCodec (KeyName key) c (descriptionDocs doc)
 
 -- | Like 'requiredFieldWith', but without documentation.
 requiredFieldWith' ::
@@ -1034,7 +1825,7 @@ requiredFieldWith' ::
   -- | Codec for the value
   ValueCodec input output ->
   ObjectCodec input output
-requiredFieldWith' key c = RequiredKeyCodec key c Nothing
+requiredFieldWith' key c = RequiredKeyCodec (KeyName key) c mempty
 
 -- | An optional field
 --
@@ -1049,7 +1840,7 @@ optionalFieldWith ::
   -- | Documentation
   Text ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldWith key c doc = OptionalKeyCodec key c (Just doc)
+optionalFieldWith key c doc = OptionalKeyCodec (KeyName key) c (descriptionDocs doc)
 
 -- | Like 'optionalFieldWith', but without documentation.
 optionalFieldWith' ::
@@ -1058,7 +1849,7 @@ optionalFieldWith' ::
   -- | Codec for the value
   ValueCodec input output ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldWith' key c = OptionalKeyCodec key c Nothing
+optionalFieldWith' key c = OptionalKeyCodec (KeyName key) c mempty
 
 -- | An optional field with default value
 --
@@ -1077,7 +1868,7 @@ optionalFieldWithDefaultWith ::
   -- | Documentation
   Text ->
   ObjectCodec output output
-optionalFieldWithDefaultWith key c defaultValue doc = OptionalKeyWithDefaultCodec key c defaultValue (Just doc)
+optionalFieldWithDefaultWith key c defaultValue doc = OptionalKeyWithDefaultCodec (KeyName key) c defaultValue (descriptionDocs doc)
 
 -- | Like 'optionalFieldWithDefaultWith', but without documentation.
 optionalFieldWithDefaultWith' ::
@@ -1088,7 +1879,7 @@ optionalFieldWithDefaultWith' ::
   -- | Default value
   output ->
   ObjectCodec output output
-optionalFieldWithDefaultWith' key c defaultValue = OptionalKeyWithDefaultCodec key c defaultValue Nothing
+optionalFieldWithDefaultWith' key c defaultValue = OptionalKeyWithDefaultCodec (KeyName key) c defaultValue mempty
 
 -- | Like 'optionalFieldWithDefaultWith', but also interpret @null@ as the
 -- default value.
@@ -1145,7 +1936,7 @@ optionalFieldWithOmittedDefaultWith ::
   -- | Documentation
   Text ->
   ObjectCodec output output
-optionalFieldWithOmittedDefaultWith key c defaultValue doc = OptionalKeyWithOmittedDefaultCodec key c defaultValue (Just doc)
+optionalFieldWithOmittedDefaultWith key c defaultValue doc = OptionalKeyWithOmittedDefaultCodec (KeyName key) c defaultValue (descriptionDocs doc)
 
 -- | Like 'optionalFieldWithOmittedDefaultWith', but without documentation.
 optionalFieldWithOmittedDefaultWith' ::
@@ -1157,7 +1948,7 @@ optionalFieldWithOmittedDefaultWith' ::
   -- | Default value
   output ->
   ObjectCodec output output
-optionalFieldWithOmittedDefaultWith' key c defaultValue = OptionalKeyWithOmittedDefaultCodec key c defaultValue Nothing
+optionalFieldWithOmittedDefaultWith' key c defaultValue = OptionalKeyWithOmittedDefaultCodec (KeyName key) c defaultValue mempty
 
 -- | Like 'optionalFieldWithOmittedDefaultWith', but the value may also be
 -- @null@ and that will be interpreted as the default value.
@@ -1216,7 +2007,7 @@ optionalFieldOrNullWith ::
   -- | Documentation
   Text ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldOrNullWith key c doc = orNullHelper $ OptionalKeyCodec key (maybeCodec c) (Just doc)
+optionalFieldOrNullWith key c doc = orNullHelper $ OptionalKeyCodec (KeyName key) (maybeCodec c) (descriptionDocs doc)
 
 -- | Like 'optionalFieldOrNullWith', but without documentation
 optionalFieldOrNullWith' ::
@@ -1225,18 +2016,53 @@ optionalFieldOrNullWith' ::
   -- | Codec for the value
   ValueCodec input output ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldOrNullWith' key c = orNullHelper $ OptionalKeyCodec key (maybeCodec c) Nothing
+optionalFieldOrNullWith' key c = orNullHelper $ OptionalKeyCodec (KeyName key) (maybeCodec c) mempty
+
+-- | Add docs to a codec.
+--
+-- The docs go onto the codec, outside its own docs: see 'Docs' for how they
+-- combine.  A mapping has no docs of its own, so docs on it go onto the codec
+-- it maps, with the example mapped with the encoding function.  A reference
+-- has no docs either: docs on it go onto what it names, so that every use of
+-- a named schema has the same docs.
+annotateCodec :: Docs input -> ValueCodec input output -> ValueCodec input output
+annotateCodec ds = \case
+  NullCodec ds' l -> NullCodec (ds <> ds') l
+  VoidCodec ds' -> VoidCodec (ds <> ds')
+  BoolCodec ds' l -> BoolCodec (ds <> ds') l
+  StringCodec ds' l t -> StringCodec (ds <> ds') l t
+  NumberCodec ds' l t -> NumberCodec (ds <> ds') l t
+  ArrayOfCodec ds' l ab c -> ArrayOfCodec (ds <> ds') l ab c
+  ObjectOfCodec ds' l oc -> ObjectOfCodec (ds <> ds') l oc
+  HashMapCodec ds' l c -> HashMapCodec (ds <> ds') l c
+  MapCodec ds' l c -> MapCodec (ds <> ds') l c
+  ValueCodec ds' -> ValueCodec (ds <> ds')
+  EqCodec ds' value c -> EqCodec (ds <> ds') value c
+  EitherCodec ud u c1 c2 -> EitherCodec (UnionDocs (ds <> unionDocs ud)) u c1 c2
+  BimapCodec f g c -> BimapCodec f g (annotateCodec (g <$> ds) c)
+  -- The body is lazy, so that a recursive codec can still be defined.
+  ReferenceCodec name c -> ReferenceCodec name (annotateCodec ds c)
 
 -- | Add a comment to a codec
 --
--- This is an infix version of 'CommentCodec'
--- > (<?>) = flip CommentCodec
+-- > commentCodec comment = annotateCodec (descriptionDocs comment)
+commentCodec ::
+  -- | Comment
+  Text ->
+  ValueCodec input output ->
+  ValueCodec input output
+commentCodec comment = annotateCodec (descriptionDocs comment)
+
+-- | Add a comment to a codec
+--
+-- This is an infix version of 'commentCodec'
+-- > (<?>) = flip commentCodec
 (<?>) ::
   ValueCodec input output ->
   -- | Comment
   Text ->
   ValueCodec input output
-(<?>) = flip CommentCodec
+(<?>) = flip commentCodec
 
 -- | A version of '<?>' that lets you supply a list of lines of text instead of a single text.
 --
@@ -1246,7 +2072,54 @@ optionalFieldOrNullWith' key c = orNullHelper $ OptionalKeyCodec key (maybeCodec
   -- | Lines of comments
   [Text] ->
   ValueCodec input output
-(<??>) c ls = CommentCodec (T.unlines ls) c
+(<??>) c ls = commentCodec (T.unlines ls) c
+
+-- | Add a title to the schema of a codec
+--
+-- An outer title replaces an inner one.
+--
+-- > withTitle t = annotateCodec mempty {docsTitle = Just t}
+withTitle :: Text -> ValueCodec input output -> ValueCodec input output
+withTitle t = annotateCodec mempty {docsTitle = Just t}
+
+-- | Add an example value to the schema of a codec
+--
+-- The codec encodes the example when its documentation is made.
+-- An outer example replaces an inner one.
+--
+-- > withExample e = annotateCodec mempty {docsExample = Just e}
+withExample :: input -> ValueCodec input output -> ValueCodec input output
+withExample e = annotateCodec mempty {docsExample = Just e}
+
+-- | Add docs to the key that an object codec is for.
+--
+-- This is for the codec of one field, like 'requiredField', before '.=':
+--
+-- > withKeyTitle "Start date" (requiredField "start" "the first night") .= bookingStart
+--
+-- A mapping passes the docs on, with the example mapped with the encoding
+-- function.  Other object codecs, which are for more than one key, are left
+-- as they are.
+annotateKey :: Docs input -> ObjectCodec input output -> ObjectCodec input output
+annotateKey ds = \case
+  RequiredKeyCodec k c ds' -> RequiredKeyCodec k c (coerce ds <> ds')
+  -- The example is a 'Maybe' of the value, and only a value is an example of it.
+  OptionalKeyCodec k c ds' -> OptionalKeyCodec k c (flattenExample (coerce ds) <> ds')
+  OptionalKeyWithDefaultCodec k c d ds' -> OptionalKeyWithDefaultCodec k c d (ds <> ds')
+  OptionalKeyWithOmittedDefaultCodec k c d ds' -> OptionalKeyWithOmittedDefaultCodec k c d (coerce ds <> ds')
+  BimapCodec f g c -> BimapCodec f g (annotateKey (g <$> ds) c)
+  c -> c
+  where
+    flattenExample :: Docs (Maybe x) -> Docs x
+    flattenExample (Docs ds' t e) = Docs ds' t (join e)
+
+-- | Add a title to the key that an object codec is for: see 'annotateKey'.
+withKeyTitle :: Text -> ObjectCodec input output -> ObjectCodec input output
+withKeyTitle t = annotateKey mempty {docsTitle = Just t}
+
+-- | Add an example to the key that an object codec is for: see 'annotateKey'.
+withKeyExample :: input -> ObjectCodec input output -> ObjectCodec input output
+withKeyExample e = annotateKey mempty {docsExample = Just e}
 
 -- | Encode a 'HashMap', and decode any 'HashMap'.
 --
@@ -1255,12 +2128,12 @@ optionalFieldOrNullWith' key c = orNullHelper $ OptionalKeyCodec key (maybeCodec
 --
 -- This is a forward-compatible version of 'HashMapCodec'.
 --
--- > hashMapCodec = HashMapCodec
+-- > hashMapCodec = HashMapCodec mempty Nothing
 hashMapCodec ::
   (Eq k, Hashable k, FromJSONKey k, ToJSONKey k) =>
   JSONCodec v ->
   JSONCodec (HashMap k v)
-hashMapCodec = HashMapCodec
+hashMapCodec = HashMapCodec mempty Nothing
 
 -- | Encode a 'Map', and decode any 'Map'.
 --
@@ -1269,29 +2142,26 @@ hashMapCodec = HashMapCodec
 --
 -- This is a forward-compatible version of 'MapCodec'.
 --
--- > mapCodec = MapCodec
+-- > mapCodec = MapCodec mempty Nothing
 mapCodec ::
   (Ord k, FromJSONKey k, ToJSONKey k) =>
   JSONCodec v ->
   JSONCodec (Map k v)
-mapCodec = MapCodec
+mapCodec = MapCodec mempty Nothing
 
 #if MIN_VERSION_aeson(2,0,0)
 -- | Encode a 'KeyMap', and decode any 'KeyMap'.
 --
 -- This chooses 'hashMapCodec' or 'mapCodec' based on @ordered-keymap@ flag in aeson.
 keyMapCodec ::
-    -- |
-    JSONCodec v ->
-    -- |
-    JSONCodec (KeyMap v)
+  JSONCodec v ->
+  JSONCodec (KeyMap v)
 keyMapCodec = case KM.coercionToMap of
   -- Can coerce to Map, use
   Just _ -> dimapCodec KM.fromMap KM.toMap . mapCodec
   -- Cannot coerce to Map, use HashMap instead.
   Nothing -> dimapCodec KM.fromHashMap KM.toHashMap . hashMapCodec
 #endif
-
 -- | Codec for a 'JSON.Value'
 --
 -- This is essentially your escape-hatch for when you would normally need a monad instance for 'Codec'.
@@ -1303,9 +2173,9 @@ keyMapCodec = case KM.coercionToMap of
 --
 -- This is a forward-compatible version of 'ValueCodec'.
 --
--- > valueCodec = ValueCodec
+-- > valueCodec = ValueCodec mempty
 valueCodec :: JSONCodec JSON.Value
-valueCodec = ValueCodec
+valueCodec = ValueCodec mempty
 
 -- | Codec for @null@
 --
@@ -1324,9 +2194,27 @@ valueCodec = ValueCodec
 --
 -- This is a forward-compatible version of 'NullCodec'.
 --
--- > nullCodec = NullCodec
+-- > nullCodec = NullCodec mempty Nothing
 nullCodec :: JSONCodec ()
-nullCodec = NullCodec
+nullCodec = NullCodec mempty Nothing
+
+-- | Codec for 'Void', which has no values
+--
+-- There is nothing to encode, and every value fails to decode.  It is
+-- documented as matching no value.
+--
+-- === Example usage
+--
+-- >>> JSON.parseEither (parseJSONVia voidCodec) Null
+-- Left "Error in $: Cannot decode a Void."
+--
+-- ==== API Note
+--
+-- This is a forward-compatible version of 'VoidCodec'.
+--
+-- > voidCodec = VoidCodec mempty
+voidCodec :: JSONCodec Void
+voidCodec = VoidCodec mempty
 
 -- | Codec for boolean values
 --
@@ -1341,9 +2229,9 @@ nullCodec = NullCodec
 --
 -- This is a forward-compatible version of 'BoolCodec' without a name.
 --
--- > boolCodec = BoolCodec Nothing
+-- > boolCodec = BoolCodec mempty Nothing
 boolCodec :: JSONCodec Bool
-boolCodec = BoolCodec Nothing
+boolCodec = BoolCodec mempty Nothing
 
 -- | Codec for text values
 --
@@ -1358,9 +2246,9 @@ boolCodec = BoolCodec Nothing
 --
 -- This is a forward-compatible version of 'StringCodec' without a name.
 --
--- > textCodec = StringCodec Nothing
+-- > textCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeText emptyBounds)
 textCodec :: JSONCodec Text
-textCodec = StringCodec Nothing emptyStringBounds
+textCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeText emptyBounds)
 
 -- | Codec for 'Text' values with bounds
 --
@@ -1370,13 +2258,13 @@ textCodec = StringCodec Nothing emptyStringBounds
 --
 -- === Example usage
 --
--- >>> JSON.parseMaybe (parseJSONVia (textWithBoundsCodec StringBounds { stringBoundsMinLength = Just 1, stringBoundsMaxLength = Just 10})) (String "hello")
+-- >>> JSON.parseMaybe (parseJSONVia (textWithBoundsCodec (Bounds (Just 1) (Just 10)))) (String "hello")
 -- Just "hello"
 --
--- >>> JSON.parseMaybe (parseJSONVia (textWithBoundsCodec StringBounds { stringBoundsMinLength = Just 1, stringBoundsMaxLength = Just 4})) (String "hello")
+-- >>> JSON.parseMaybe (parseJSONVia (textWithBoundsCodec (Bounds (Just 1) (Just 4)))) (String "hello")
 -- Nothing
 textWithBoundsCodec :: StringBounds -> JSONCodec Text
-textWithBoundsCodec bounds = StringCodec Nothing bounds
+textWithBoundsCodec bounds = StringCodec mempty Nothing (StringTypePlain PlainStringTypeText bounds)
 
 -- | Codec for 'String' values
 --
@@ -1389,7 +2277,7 @@ textWithBoundsCodec bounds = StringCodec Nothing bounds
 --
 -- === WARNING
 --
--- This codec uses 'T.unpack' and 'T.pack' to dimap a 'textCodec', so it __does not roundtrip__.
+-- aeson encodes a 'String' with 'T.pack', so it __does not roundtrip__.
 --
 -- >>> toJSONVia stringCodec "\55296"
 -- String "\65533"
@@ -1399,7 +2287,7 @@ textWithBoundsCodec bounds = StringCodec Nothing bounds
 --
 -- This is a 'String' version of 'textCodec'.
 stringCodec :: JSONCodec String
-stringCodec = dimapCodec T.unpack T.pack textCodec
+stringCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeString emptyBounds)
 
 -- | Codec for 'String' values with bounds
 --
@@ -1409,18 +2297,18 @@ stringCodec = dimapCodec T.unpack T.pack textCodec
 --
 -- === Example usage
 --
--- >>> JSON.parseMaybe (parseJSONVia (stringWithBoundsCodec StringBounds { stringBoundsMinLength = Just 1, stringBoundsMaxLength = Just 10})) (String "hello")
+-- >>> JSON.parseMaybe (parseJSONVia (stringWithBoundsCodec (Bounds (Just 1) (Just 10)))) (String "hello")
 -- Just "hello"
 --
--- >>> JSON.parseMaybe (parseJSONVia (stringWithBoundsCodec StringBounds { stringBoundsMinLength = Just 1, stringBoundsMaxLength = Just 4})) (String "hello")
+-- >>> JSON.parseMaybe (parseJSONVia (stringWithBoundsCodec (Bounds (Just 1) (Just 4)))) (String "hello")
 -- Nothing
 --
 --
 -- === WARNING
 --
--- This codec uses 'T.unpack' and 'T.pack' to dimap a 'textWithBoundsCodec', so it __does not roundtrip__.
+-- aeson encodes a 'String' with 'T.pack', so it __does not roundtrip__.
 --
--- >>> toJSONVia (stringWithBoundsCodec StringBounds { stringBoundsMinLength = Just 1, stringBoundsMaxLength = Just 10}) "\55296"
+-- >>> toJSONVia (stringWithBoundsCodec (Bounds (Just 1) (Just 10))) "\55296"
 -- String "\65533"
 --
 --
@@ -1428,7 +2316,7 @@ stringCodec = dimapCodec T.unpack T.pack textCodec
 --
 -- This is a 'String' version of 'textWithBoundsCodec'.
 stringWithBoundsCodec :: StringBounds -> JSONCodec String
-stringWithBoundsCodec bounds = dimapCodec T.unpack T.pack (textWithBoundsCodec bounds)
+stringWithBoundsCodec bounds = StringCodec mempty Nothing (StringTypePlain PlainStringTypeString bounds)
 
 -- | Codec for 'Scientific' values
 --
@@ -1457,13 +2345,14 @@ stringWithBoundsCodec bounds = dimapCodec T.unpack T.pack (textWithBoundsCodec b
 --
 -- This is a forward-compatible version of 'NumberCodec' without a name.
 --
--- > scientificCodec = NumberCodec Nothing Nothing
+-- > scientificCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) emptyBounds)
 scientificCodec :: JSONCodec Scientific
-scientificCodec = NumberCodec Nothing emptyBounds
+scientificCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) emptyBounds)
 
 -- | Codec for 'Integer' values
 --
--- This codec does a bounds check for the range [-10^1024, 10^1024] it can safely parse very large numbers.
+-- aeson's instance for 'Integer' refuses a number with an exponent above
+-- @1024@, so this can safely parse very large numbers.
 --
 --
 -- === Example usage
@@ -1480,17 +2369,18 @@ scientificCodec = NumberCodec Nothing emptyBounds
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'IntegerCodec' without a name.
+-- This is a forward-compatible version of 'NumberCodec' without a name.
 --
--- > scientificCodec = IntegerCodec Nothing Nothing
+-- > integerCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) emptyBounds)
 --
 -- For a codec without this protection, see 'unsafeUnboundedIntegerCodec'.
 integerCodec :: JSONCodec Integer
-integerCodec = IntegerCodec Nothing emptyBounds
+integerCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) emptyBounds)
 
 -- | A codec for 'Natural' values.
 --
--- This codec does a bounds check for the range [0, 10^1024] it can safely parse very large numbers.
+-- aeson's instance for 'Natural' refuses a number with an exponent above
+-- @1024@, so this can safely parse very large numbers.
 --
 -- For a codec without this protection, see 'unsafeUnboundedNaturalCodec'.
 --
@@ -1505,21 +2395,14 @@ integerCodec = IntegerCodec Nothing emptyBounds
 -- >>> JSON.parseMaybe (parseJSONVia naturalCodec) (Number (scientific 1 100000000))
 -- Nothing
 naturalCodec :: JSONCodec Natural
-naturalCodec =
-  dimapCodec fromIntegral fromIntegral $
-    integerWithBoundsCodec
-      ( Bounds
-          { boundsLower = Just 0,
-            boundsUpper = Nothing
-          }
-      )
+naturalCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeNatural Nothing) emptyBounds)
 
 -- | Codec for 'Scientific' values with bounds
 --
 --
 -- === Example usage
 --
--- >>> let c = scientificWithBoundsCodec Bounds {boundsLower = Just 2, boundsUpper = Just 4}
+-- >>> let c = scientificWithBoundsCodec (Bounds (Just 2) (Just 4))
 -- >>> toJSONVia c 3
 -- Number 3.0
 -- >>> toJSONVia c 5
@@ -1546,16 +2429,16 @@ naturalCodec =
 --
 -- This is a forward-compatible version of 'NumberCodec' without a name.
 --
--- > scientificWithBoundsCodec bounds = NumberCodec Nothing bounds
+-- > scientificWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) bounds)
 scientificWithBoundsCodec :: Bounds Scientific -> JSONCodec Scientific
-scientificWithBoundsCodec bounds = NumberCodec Nothing bounds
+scientificWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) bounds)
 
 -- | Codec for 'Integer' values with bounds
 --
 --
 -- === Example usage
 --
--- >>> let c = integerWithBoundsCodec Bounds {boundsLower = Just 2, boundsUpper = Just 4}
+-- >>> let c = integerWithBoundsCodec (Bounds (Just 2) (Just 4))
 -- >>> toJSONVia c 3
 -- Number 3.0
 -- >>> toJSONVia c 5
@@ -1567,11 +2450,114 @@ scientificWithBoundsCodec bounds = NumberCodec Nothing bounds
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'IntegerCodec' without a name.
+-- This is a forward-compatible version of 'NumberCodec' without a name.
 --
--- > integerWithBoundsCodec bounds = IntegerCodec Nothing bounds
+-- > integerWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) bounds)
 integerWithBoundsCodec :: Bounds Integer -> JSONCodec Integer
-integerWithBoundsCodec bounds = IntegerCodec Nothing bounds
+integerWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) bounds)
+
+-- | Codec for integers of the type that an 'IntegralType' stands for, with
+-- bounds that narrow its range, and a number that it must be a multiple of
+--
+-- === Example usage
+--
+-- >>> let c = integralCodecWith IntegralTypeInt8 (Bounds (Just 0) Nothing) (Just 3)
+-- >>> JSON.parseMaybe (parseJSONVia c) (Number 126)
+-- Just 126
+-- >>> JSON.parseMaybe (parseJSONVia c) (Number 129)
+-- Nothing
+-- >>> JSON.parseMaybe (parseJSONVia c) (Number (-3))
+-- Nothing
+-- >>> JSON.parseMaybe (parseJSONVia c) (Number 7)
+-- Nothing
+--
+-- ==== API Note
+--
+-- This is a forward-compatible version of 'NumberCodec' without a name.
+--
+-- > integralCodecWith t bounds multipleOf = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral t multipleOf) bounds)
+integralCodecWith :: IntegralType i -> Bounds i -> Maybe i -> JSONCodec i
+integralCodecWith t bounds multipleOf = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral t multipleOf) bounds)
+
+-- | Codec for a 'Double' or 'Float' within bounds, which also decodes and
+-- documents the values that aren't finite that the options allow.
+--
+-- Every value is encoded, whatever the options: @NaN@ and the infinities as
+-- the strings @"NaN"@, @"Infinity"@ and @"-Infinity"@, see
+-- 'numberTypeToJSON'.  The options only change what is decoded and
+-- documented: @"Infinity"@ only with no upper bound, and @"-Infinity"@ only
+-- with no lower bound, see 'ieee754NonFinite'.
+--
+-- The bounds are finite: 'toFiniteLowerBound' and 'toFiniteUpperBound' make
+-- them, with no bound for an infinity on the side of the bound, and a
+-- 'BoundError' for @NaN@ or the other infinity.  'toFiniteLowerBoundTH' and
+-- 'toFiniteUpperBoundTH' check a bound when the code compiles.
+--
+-- === Example usage
+--
+-- >>> let c = realCodec FloatingTypeDouble defaultNonFiniteOptions {nonFiniteAllowInfinities = True} emptyBounds
+-- >>> JSON.parseMaybe (parseJSONVia c) (String "-Infinity")
+-- Just (-Infinity)
+-- >>> JSON.parseMaybe (parseJSONVia c) (String "NaN")
+-- Nothing
+-- >>> toJSONVia c (0 / 0)
+-- String "NaN"
+--
+-- ==== API Note
+--
+-- This is a forward-compatible version of 'NumberCodec' without a name.
+--
+-- > realCodec t options bounds = NumberCodec mempty Nothing (NumberTypeIEEE754 t options bounds)
+realCodec :: FloatingType f -> NonFiniteOptions -> Bounds (Finite f) -> JSONCodec f
+realCodec t options bounds = NumberCodec mempty Nothing (NumberTypeIEEE754 t options bounds)
+
+-- | Codec for 'Double' values
+--
+-- Only finite numbers are decoded and documented: @null@, strings, and
+-- numbers outside the range of 'Double', fail to decode.  A number too small
+-- for 'Double' decodes as @0@, and @-0.0@ as @0.0@, as in aeson.
+-- JSON has no number for @NaN@ or the infinities, so they are encoded as the
+-- strings @"NaN"@, @"Infinity"@ and @"-Infinity"@, the names that JSON5 uses,
+-- which don't decode: see 'numberTypeToJSON'.  To decode and document them,
+-- use 'realCodec'.
+--
+-- There is no 'HasCodec' instance for 'Double', because which values that
+-- aren't finite to accept depends on the use, so choose a codec explicitly.
+--
+-- === Example usage
+--
+-- >>> toJSONVia doubleCodec 1.5
+-- Number 1.5
+-- >>> JSON.parseMaybe (parseJSONVia doubleCodec) (Number 1.5)
+-- Just 1.5
+-- >>> JSON.parseMaybe (parseJSONVia doubleCodec) Null
+-- Nothing
+-- >>> JSON.parseMaybe (parseJSONVia doubleCodec) (Number (scientific 1 400))
+-- Nothing
+-- >>> toJSONVia doubleCodec (1 / 0)
+-- String "Infinity"
+-- >>> JSON.parseMaybe (parseJSONVia doubleCodec) (String "Infinity")
+-- Nothing
+-- >>> toJSONVia doubleCodec (0 / 0)
+-- String "NaN"
+-- >>> JSON.parseMaybe (parseJSONVia doubleCodec) (String "NaN")
+-- Nothing
+--
+--
+-- ==== API Note
+--
+-- > doubleCodec = realCodec FloatingTypeDouble defaultNonFiniteOptions emptyBounds
+doubleCodec :: JSONCodec Double
+doubleCodec = realCodec FloatingTypeDouble defaultNonFiniteOptions emptyBounds
+
+-- | Codec for 'Float' values
+--
+-- This is the 'Float' version of 'doubleCodec'.  There is no 'HasCodec'
+-- instance for 'Float' either.
+--
+-- > floatCodec = realCodec FloatingTypeFloat defaultNonFiniteOptions emptyBounds
+floatCodec :: JSONCodec Float
+floatCodec = realCodec FloatingTypeFloat defaultNonFiniteOptions emptyBounds
 
 -- | An object codec with a given name
 --
@@ -1593,11 +2579,12 @@ integerWithBoundsCodec bounds = IntegerCodec Nothing bounds
 --
 -- ==== API Note
 --
--- This is a forward-compatible version 'ObjectOfCodec' with a name.
+-- This is a forward-compatible version 'ObjectOfCodec' with a name: a
+-- 'ReferenceCodec' to the object's schema, and a 'Label' for its errors.
 --
--- > object name = ObjectOfCodec (Just name)
+-- > object name oc = ReferenceCodec (SchemaName name) (ObjectOfCodec mempty (Just (Label name)) oc)
 object :: Text -> ObjectCodec input output -> ValueCodec input output
-object name = ObjectOfCodec (Just name)
+object name oc = ReferenceCodec (SchemaName name) (ObjectOfCodec mempty (Just (Label name)) oc)
 
 -- | A codec for bounded integers like 'Int', 'Int8', and 'Word'.
 --
@@ -1663,7 +2650,7 @@ unsafeUnboundedNaturalCodec =
 -- >>> JSON.parseMaybe (parseJSONVia c) (String "world")
 -- Nothing
 literalTextCodec :: Text -> JSONCodec Text
-literalTextCodec text = EqCodec text textCodec
+literalTextCodec text = EqCodec mempty text textCodec
 
 -- | A codec for a literal value corresponding to a literal piece of 'Text'.
 --
@@ -1762,7 +2749,7 @@ matchChoiceCodecAs ::
   Codec context newInput output
 matchChoiceCodecAs union c1 c2 renderingChooser =
   dimapCodec (either id id) renderingChooser $
-    EitherCodec union c1 c2
+    EitherCodec NoUnionDocs union c1 c2
 
 -- | A choice codec for a list of options, each with their own rendering matcher.
 --
@@ -2063,9 +3050,9 @@ orNullHelper = dimapCodec f g
 --
 -- This is a forward-compatible version of 'ReferenceCodec'.
 --
--- > named = ReferenceCodec
+-- > named name = ReferenceCodec (SchemaName name)
 named :: Text -> ValueCodec input output -> ValueCodec input output
-named = ReferenceCodec
+named name = ReferenceCodec (SchemaName name)
 
 -- | Produce a codec using a type's 'FromJSON' and 'ToJSON' instances.
 --

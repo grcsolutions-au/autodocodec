@@ -97,6 +97,7 @@ tests:
     - swagger2
     - sydtest
     - sydtest-aeson
+    - template-haskell
     - text
     - unordered-containers
     - time

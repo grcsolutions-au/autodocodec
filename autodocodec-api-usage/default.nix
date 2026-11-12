@@ -9,7 +9,8 @@
 , http-api-data, lib, openapi3, path, path-io, pretty-show
 , QuickCheck, safe-coloured-text, scientific, servant-multipart
 , servant-multipart-api, swagger2, sydtest, sydtest-aeson
-, sydtest-discover, text, time, unordered-containers, vector, yaml
+, sydtest-discover, template-haskell, text, time
+, unordered-containers, vector, yaml
 }:
 mkDerivation {
   pname = "autodocodec-api-usage";
@@ -33,8 +34,8 @@ mkDerivation {
     genvalidity-sydtest genvalidity-sydtest-aeson genvalidity-text
     genvalidity-time http-api-data openapi3 path path-io pretty-show
     QuickCheck safe-coloured-text scientific servant-multipart-api
-    swagger2 sydtest sydtest-aeson text time unordered-containers
-    vector yaml
+    swagger2 sydtest sydtest-aeson template-haskell text time
+    unordered-containers vector yaml
   ];
   testToolDepends = [ sydtest-discover ];
   benchmarkHaskellDepends = [

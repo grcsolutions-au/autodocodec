@@ -1,6 +1,5 @@
 StringCodec
   Nothing
-  StringBounds
-    { stringBoundsMinLength = Nothing
-    , stringBoundsMaxLength = Nothing
-    }
+  (StringTypePlain
+     PlainStringTypeText
+     Bounds { boundsLower = Nothing , boundsUpper = Nothing })

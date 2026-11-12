@@ -1,2 +1,5 @@
 NumberCodec
-  Nothing Bounds { boundsLower = Nothing , boundsUpper = Nothing }
+  Nothing
+  (NumberTypeIsScientific
+     (ScientificTypeScientific Nothing)
+     Bounds { boundsLower = Nothing , boundsUpper = Nothing })

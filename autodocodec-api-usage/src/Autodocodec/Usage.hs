@@ -33,6 +33,7 @@ import Data.GenValidity.Aeson ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import qualified Data.HashMap.Strict as HashMap
+import Data.Int
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe
 import qualified Data.Monoid as Monoid
@@ -147,11 +148,7 @@ instance GenValid StringWithBounds where
 instance HasCodec StringWithBounds where
   codec =
     dimapCodec StringWithBounds unStringWithBounds $
-      textWithBoundsCodec
-        StringBounds
-          { stringBoundsMinLength = Just 2,
-            stringBoundsMaxLength = Just 10
-          }
+      textWithBoundsCodec (Bounds (Just 2) (Just 10))
 
 -- | A complex example type
 data Example = Example
@@ -599,7 +596,7 @@ instance HasCodec MutuallyRecursiveA where
   codec =
     named "MutuallyRecursiveA" $
       object "MutuallyRecursiveA" $
-        MutuallyRecursiveA <$> requiredField "relationshipToB" "" .= relationshipToB
+        MutuallyRecursiveA <$> requiredField' "relationshipToB" .= relationshipToB
 
 data MutuallyRecursiveB = MutuallyRecursiveB
   {relationshipToA :: Maybe MutuallyRecursiveA}
@@ -622,7 +619,32 @@ instance FromJSON MutuallyRecursiveB where
 instance HasCodec MutuallyRecursiveB where
   codec =
     object "MutuallyRecursiveB" $
-      MutuallyRecursiveB <$> optionalField "relationshipToA" "" .= relationshipToA
+      MutuallyRecursiveB <$> optionalField' "relationshipToA" .= relationshipToA
+
+-- | A record whose fields have a named object type, and documentation.
+--
+-- A named type's schema is shared through a reference, so a field's own
+-- documentation has to be put next to that reference rather than in the
+-- shared schema.  This checks that generated values still validate against
+-- the generated schemas when that happens.
+data DocumentedNamedFields = DocumentedNamedFields
+  { documentedNamedFieldsRequired :: !Example,
+    documentedNamedFieldsOptional :: !(Maybe Example)
+  }
+  deriving stock (Show, Generic, Eq)
+
+instance Validity DocumentedNamedFields
+
+instance GenValid DocumentedNamedFields where
+  genValid = genValidStructurally
+  shrinkValid = shrinkValidStructurally
+
+instance HasCodec DocumentedNamedFields where
+  codec =
+    object "DocumentedNamedFields" $
+      DocumentedNamedFields
+        <$> requiredField "required" "a required example" .= documentedNamedFieldsRequired
+        <*> optionalField "optional" "an optional example" .= documentedNamedFieldsOptional
 
 -- | An example of using DerivingVia
 data Via = Via
@@ -699,6 +721,37 @@ instance HasObjectCodec CommentedFields where
         .= commentedFieldsUndescribed
       <*> optionalFieldOrNullWith "or-null" (codec <?> "more about the or-null field") "the or-null field"
         .= commentedFieldsOrNull
+
+-- | A type whose fields have titles and examples on their keys.
+data KeyDocs = KeyDocs
+  { keyDocsStart :: !Text,
+    keyDocsNights :: !(Maybe Int)
+  }
+  deriving stock (Show, Eq, Generic)
+  deriving
+    ( FromJSON,
+      ToJSON
+    )
+    via (Autodocodec KeyDocs)
+
+instance Validity KeyDocs
+
+instance NFData KeyDocs
+
+instance GenValid KeyDocs where
+  genValid = genValidStructurallyWithoutExtraChecking
+  shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
+
+instance HasCodec KeyDocs where
+  codec = object "KeyDocs" objectCodec
+
+instance HasObjectCodec KeyDocs where
+  objectCodec =
+    KeyDocs
+      <$> withKeyExample "2024-01-01" (withKeyTitle "Start date" (requiredField "start" "the first night"))
+        .= keyDocsStart
+      <*> withKeyExample (Just 3) (withKeyTitle "Nights" (optionalField "nights" "how many nights"))
+        .= keyDocsNights
 
 -- | A type with a heavily-commented codec
 data VeryComment = VeryComment
@@ -1091,3 +1144,64 @@ instance HasObjectCodec Overlap where
 typeField :: Text -> a -> ObjectCodec b a
 typeField typeName a =
   a <$ requiredFieldWith' "type" (literalTextCodec typeName) .= const typeName
+
+-- | A plain record whose 'OpenAPI.ToSchema' instance is openapi3's generic one.
+--
+-- The tests check that the codec documents it the same way openapi3 does.
+data GenericRecord = GenericRecord
+  { genericRecordInt1 :: !Int,
+    genericRecordInt2 :: !Int16,
+    genericRecordName :: !Text
+  }
+  deriving (Show, Eq, Generic)
+
+-- | openapi3's generic instance, deliberately not the one via the codec.
+instance OpenAPI.ToSchema GenericRecord
+
+instance HasCodec GenericRecord where
+  codec =
+    object "GenericRecord" $
+      GenericRecord
+        <$> requiredField' "genericRecordInt1" .= genericRecordInt1
+        <*> requiredField' "genericRecordInt2" .= genericRecordInt2
+        <*> requiredField' "genericRecordName" .= genericRecordName
+
+-- | A record with optional fields whose 'OpenAPI.ToSchema' instance is openapi3's generic one.
+--
+-- openapi3 documents a 'Maybe' field as an optional key with the schema of the
+-- type inside the 'Maybe'.
+data GenericOptionalRecord = GenericOptionalRecord
+  { genericOptionalRecordRequired :: !Text,
+    genericOptionalRecordOptional :: !(Maybe Text)
+  }
+  deriving (Show, Eq, Generic)
+
+-- | openapi3's generic instance, deliberately not the one via the codec.
+instance OpenAPI.ToSchema GenericOptionalRecord
+
+instance HasCodec GenericOptionalRecord where
+  codec =
+    object "GenericOptionalRecord" $
+      GenericOptionalRecord
+        <$> requiredField' "genericOptionalRecordRequired" .= genericOptionalRecordRequired
+        <*> optionalField' "genericOptionalRecordOptional" .= genericOptionalRecordOptional
+
+-- | Like 'GenericOptionalRecord', but the codec also accepts @null@ for the optional field.
+--
+-- This is kept separate so that a difference in how @null@ is documented
+-- doesn't hide whether the plain optional field matches.
+data GenericOptionalOrNullRecord = GenericOptionalOrNullRecord
+  { genericOptionalOrNullRecordRequired :: !Text,
+    genericOptionalOrNullRecordOptionalOrNull :: !(Maybe Text)
+  }
+  deriving (Show, Eq, Generic)
+
+-- | openapi3's generic instance, deliberately not the one via the codec.
+instance OpenAPI.ToSchema GenericOptionalOrNullRecord
+
+instance HasCodec GenericOptionalOrNullRecord where
+  codec =
+    object "GenericOptionalOrNullRecord" $
+      GenericOptionalOrNullRecord
+        <$> requiredField' "genericOptionalOrNullRecordRequired" .= genericOptionalOrNullRecordRequired
+        <*> optionalFieldOrNull' "genericOptionalOrNullRecordOptionalOrNull" .= genericOptionalOrNullRecordOptionalOrNull

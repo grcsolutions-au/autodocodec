@@ -2,8 +2,8 @@ BimapCodec
   _
   _
   (StringCodec
+     (Docs [] Nothing (Just _))
      Nothing
-     StringBounds
-       { stringBoundsMinLength = Nothing
-       , stringBoundsMaxLength = Nothing
-       })
+     (StringTypePlain
+        PlainStringTypeString
+        Bounds { boundsLower = Just 1 , boundsUpper = Just 1 }))

@@ -1,4 +1,5 @@
-# Example
+ref: Example
+def: Example
 text: # required
   # a text
   <string>

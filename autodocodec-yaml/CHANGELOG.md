@@ -1,4 +1,39 @@
 # Changelog
+## Unreleased
+### Changed
+* A `VoidCodec`, like that of `Void`, is shown as `<nothing>` in schemas.
+* A `Double` or `Float` that isn't finite is encoded as the string `NaN`,
+  `Infinity` or `-Infinity`, as it is in JSON.
+* A `Double`, `Float` or `Scientific`, and a number in a `Value`, is encoded
+  in the canonical form of RFC 8785, with a decimal point before an exponent
+  for YAML 1.1 readers: see `NumberTextYaml`.  So `1e21` is `1.0e+21`, and
+  `1e1000000000` is `1.0e+1000000000` instead of the string
+  `Cannot encode super duper large numbers with toYaml: ...`.
+* Schemas now show the number that an integer or number must be a multiple
+  of, and how many items an array must have.
+* Schemas now show titles and examples, as `# title:` and `# example:` lines.
+* Schemas of a codec are now made from the codec, with `documentCodec`,
+  instead of from its `JSONSchema`, so they can show more of it:
+  * The size of an integer type comes from its `IntegralType`, instead of
+    being guessed from its bounds. A sized integer with narrower bounds shows
+    both, like `# 8 bit signed integer, between 0 and 10`.
+  * Integer bounds are shown as numbers, after a `#`: `Natural` is
+    `# 0 or more`.
+  * `Double` and `Float` show their size, and numbers show their bounds.
+  * The time types show what kind of time they are, like `# date`.
+* A named object or time type is now a definition, `def: Example`, as a
+  `named` codec is.  Its name used to be a comment.
+* The title and example of a field are shown under its key.
+* The definitions of a codec's named schemas, `def: Example`, are shown after
+  the schema, instead of where they are first used, and the schema refers to
+  them with `ref:`.
+* `jsonSchemaChunkLines` shows the schema of a `WithDefSchema` before its
+  definitions, as the schemas of a codec do.
+* `jsonSchemaChunks`, `jsonObjectSchemaChunks`, `jsonSchemaChunkLines` and
+  `jsonObjectSchemaChunkLines` no longer show the size of an integer type,
+  which a `JSONSchema` doesn't have, but show its bounds.
+* The choices of a `discriminatedUnionCodec` are in the order of their
+  discriminator values, instead of the order of a `HashMap`.
 
 ## [0.4.0.3] - 2026-07-14
 

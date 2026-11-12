@@ -1,4 +1,11 @@
 {
-    "$comment": "LocalTime",
-    "type": "string"
+    "$defs": {
+        "LocalTime": {
+            "examples": [
+                "2016-07-22T07:40:00"
+            ],
+            "type": "string"
+        }
+    },
+    "$ref": "#/$defs/LocalTime"
 }

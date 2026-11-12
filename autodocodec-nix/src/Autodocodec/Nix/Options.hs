@@ -33,7 +33,9 @@ where
 import Autodocodec
 import Autodocodec.Nix.Expression
 import Autodocodec.Nix.Render
+import Control.Applicative ((<|>))
 import Data.Aeson as JSON
+import Data.Bits (finiteBitSize)
 import Data.Containers.ListUtils
 import qualified Data.HashMap.Strict as HM
 import Data.List (intercalate)
@@ -41,6 +43,8 @@ import qualified Data.Map.Merge.Strict as Merge
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as M
 import Data.Maybe
+import Data.Set (Set)
+import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text as T
 
@@ -54,41 +58,65 @@ renderNixOptionTypeVia =
     . valueCodecNixOptionType
 
 valueCodecNixOptionType :: ValueCodec input output -> Maybe OptionType
-valueCodecNixOptionType = fmap simplifyOptionType . go
+valueCodecNixOptionType = valueCodecNixOptionTypeWithin S.empty
+
+-- | Like 'valueCodecNixOptionType', for a codec inside the 'ReferenceCodec's of the given names.
+valueCodecNixOptionTypeWithin :: Set SchemaName -> ValueCodec input output -> Maybe OptionType
+valueCodecNixOptionTypeWithin within = fmap simplifyOptionType . go
   where
     mTyp = fromMaybe $ OptionTypeSimple "lib.types.anything"
     go :: ValueCodec input output -> Maybe OptionType
     go = \case
-      NullCodec -> Just OptionTypeNull
-      BoolCodec _ -> Just $ OptionTypeSimple "lib.types.bool"
-      StringCodec _ _ -> Just $ OptionTypeSimple "lib.types.str"
-      IntegerCodec _ bounds -> Just $
-        OptionTypeSimple $
-          case guessIntegerBoundsSymbolic bounds of
-            BitUInt w -> case w of
-              64 -> "lib.types.ints.unsigned"
-              32 -> "lib.types.ints.u32"
-              16 -> "lib.types.ints.u16"
-              8 -> "lib.types.ints.u8"
-              _ -> "lib.types.int" -- TODO bounds?
-            BitSInt w -> case w of
-              64 -> "lib.types.int"
-              32 -> "lib.types.ints.s32"
-              16 -> "lib.types.ints.s16"
-              8 -> "lib.types.ints.s8"
-              _ -> "lib.types.int" -- TODO bounds?
-            OtherIntegerBounds _ _ -> "lib.types.int" -- TODO bounds?
-      NumberCodec _ _ -> Just $ OptionTypeSimple "lib.types.number"
-      HashMapCodec c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
-      MapCodec c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
-      ValueCodec -> Just (OptionTypeSimple "lib.types.unspecified")
-      ArrayOfCodec _ c -> Just $ OptionTypeListOf $ mTyp $ go c
-      ObjectOfCodec _ oc -> Just $ OptionTypeSubmodule $ objectCodecNixOptions oc
-      EqCodec v c -> Just $ OptionTypeEnum [toNixExpressionVia c v]
+      NullCodec _ _ -> Just OptionTypeNull
+      -- An enum of no values: Nix accepts no value for it.
+      VoidCodec _ -> Just (OptionTypeEnum [])
+      BoolCodec _ _ -> Just $ OptionTypeSimple "lib.types.bool"
+      StringCodec {} -> Just $ OptionTypeSimple "lib.types.str"
+      NumberCodec _ _ t -> Just $ numberTypeNixType t -- TODO bounds?
+      HashMapCodec _ _ c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
+      MapCodec _ _ c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
+      ValueCodec _ -> Just (OptionTypeSimple "lib.types.unspecified")
+      ArrayOfCodec _ _ _ c -> Just $ OptionTypeListOf $ mTyp $ go c
+      ObjectOfCodec _ _ oc -> Just $ OptionTypeSubmodule $ objectCodecNixOptionsWithin within oc
+      EqCodec _ v c -> Just $ OptionTypeEnum [toNixExpressionVia c v]
       BimapCodec _ _ c -> go c
-      EitherCodec _ c1 c2 -> Just $ OptionTypeOneOf (map mTyp [go c1, go c2])
-      CommentCodec _ c -> go c
-      ReferenceCodec {} -> Nothing -- TODO: let-binding?
+      EitherCodec _ _ c1 c2 -> Just $ OptionTypeOneOf (map mTyp [go c1, go c2])
+      ReferenceCodec name c
+        -- A codec that refers to itself would be an infinite type.
+        | S.member name within -> Nothing -- TODO: let-binding?
+        | otherwise -> valueCodecNixOptionTypeWithin (S.insert name within) c
+
+-- | The Nix option type for a number of the type that a 'NumberType' stands for.
+--
+-- The values that aren't finite that a 'Double' or 'Float' decodes are strings.
+numberTypeNixType :: NumberType n -> OptionType
+numberTypeNixType = \case
+  NumberTypeIsScientific (ScientificTypeIntegral it _) _ -> OptionTypeSimple (integralTypeNixType it)
+  NumberTypeIsScientific (ScientificTypeScientific _) _ -> number
+  NumberTypeIEEE754 _ o bounds -> case ieee754NonFinite o bounds of
+    [] -> number
+    vs -> OptionTypeOneOf [number, OptionTypeEnum (map (toNixExpressionVia textCodec . nonFiniteText) vs)]
+  where
+    number = OptionTypeSimple "lib.types.number"
+
+-- | The Nix option type for an integer type.
+integralTypeNixType :: IntegralType i -> Text
+integralTypeNixType = \case
+  -- Note: Nix integers are actually 64 bits, so the types below are technically wrong
+  -- and if we serialised an `Integer` that was larger than 64 bits Nix wouldn't be able to
+  -- interpret it.
+  IntegralTypeInteger -> "lib.types.int"
+  IntegralTypeNatural -> "lib.types.int"
+  IntegralTypeInt -> if finiteBitSize (0 :: Int) == 32 then "lib.types.ints.s32" else "lib.types.int"
+  IntegralTypeInt8 -> "lib.types.ints.s8"
+  IntegralTypeInt16 -> "lib.types.ints.s16"
+  IntegralTypeInt32 -> "lib.types.ints.s32"
+  IntegralTypeInt64 -> "lib.types.int"
+  IntegralTypeWord -> if finiteBitSize (0 :: Word) == 32 then "lib.types.ints.u32" else "lib.types.ints.unsigned"
+  IntegralTypeWord8 -> "lib.types.ints.u8"
+  IntegralTypeWord16 -> "lib.types.ints.u16"
+  IntegralTypeWord32 -> "lib.types.ints.u32"
+  IntegralTypeWord64 -> "lib.types.ints.unsigned"
 
 -- | A key that may be left out gets an option without a default, so that
 -- leaving it out and setting it to 'null' can be told apart.
@@ -100,25 +128,32 @@ valueCodecNixOptionType = fmap simplifyOptionType . go
 -- again, because the module system would merge the declarations into a plain
 -- submodule, whose value is not what was defined.
 objectCodecNixOptions :: ObjectCodec input output -> Map Text Option
-objectCodecNixOptions =
-  let undefaultedOption :: OptionRequirement -> ValueCodec input output -> Maybe Text -> Option
+objectCodecNixOptions = objectCodecNixOptionsWithin S.empty
+
+-- | Like 'objectCodecNixOptions', for a codec inside the 'ReferenceCodec's of the given names.
+objectCodecNixOptionsWithin :: Set SchemaName -> ObjectCodec input output -> Map Text Option
+objectCodecNixOptionsWithin within =
+  let undefaultedOption :: OptionRequirement -> ValueCodec input output -> Docs input -> Option
       undefaultedOption requirement c mDesc =
         Option
-          { optionType = valueCodecNixOptionType c,
-            optionDescription = optionDescriptionFor mDesc c,
+          { optionType = valueCodecNixOptionTypeWithin within c,
+            optionDescription = optionDescriptionFor (docsDescription mDesc) c,
             optionDefault = Nothing,
             optionAlternativeDefaults = [],
             optionRequirement = requirement,
             optionDocumentedDefault = Nothing,
-            optionExample = Nothing
+            optionExample = keyExample c mDesc
           }
+      -- The example on the key, or else on its codec: see 'valueCodecExample'.
+      keyExample :: ValueCodec input output -> Docs input -> Maybe JSON.Value
+      keyExample c mDesc = (toJSONVia c <$> docsExample mDesc) <|> valueCodecExample c
       requiredByEither :: OptionRequirement -> OptionRequirement -> OptionRequirement
       requiredByEither r1 r2 = case r1 of
         OptionRequired -> OptionRequired
         OptionOptional -> r2
       go :: ObjectCodec input output -> Map Text Option
       go = \case
-        DiscriminatedUnionCodec k _ m ->
+        DiscriminatedUnionCodec (KeyName k) _ m ->
           -- Ordered by discriminator, so that the output does not depend on
           -- the order of a HashMap.
           let byDiscriminator = M.fromList $ HM.toList m
@@ -137,31 +172,31 @@ objectCodecNixOptions =
                 $ case map (go . snd) $ M.elems byDiscriminator of
                   [] -> M.empty
                   alternative : alternatives -> foldr mergeAlternatives alternative alternatives
-        RequiredKeyCodec key o mDesc -> M.singleton key $ undefaultedOption OptionRequired o mDesc
-        OptionalKeyCodec key o mDesc -> M.singleton key $ undefaultedOption OptionOptional o mDesc
-        OptionalKeyWithDefaultCodec key c defaultValue mDesc ->
+        RequiredKeyCodec (KeyName key) o mDesc -> M.singleton key $ undefaultedOption OptionRequired o mDesc
+        OptionalKeyCodec (KeyName key) o mDesc -> M.singleton key $ undefaultedOption OptionOptional o mDesc
+        OptionalKeyWithDefaultCodec (KeyName key) c defaultValue mDesc ->
           M.singleton
             key
             Option
-              { optionType = valueCodecNixOptionType c,
-                optionDescription = optionDescriptionFor mDesc c,
+              { optionType = valueCodecNixOptionTypeWithin within c,
+                optionDescription = optionDescriptionFor (docsDescription mDesc) c,
                 optionDefault = Just $ toJSONVia c defaultValue,
                 optionAlternativeDefaults = [],
                 optionRequirement = OptionOptional,
                 optionDocumentedDefault = Nothing,
-                optionExample = Nothing
+                optionExample = keyExample c mDesc
               }
-        OptionalKeyWithOmittedDefaultCodec key c defaultValue mDesc ->
+        OptionalKeyWithOmittedDefaultCodec (KeyName key) c defaultValue mDesc ->
           M.singleton
             key
             Option
-              { optionType = valueCodecNixOptionType c,
-                optionDescription = optionDescriptionFor mDesc c,
+              { optionType = valueCodecNixOptionTypeWithin within c,
+                optionDescription = optionDescriptionFor (docsDescription mDesc) c,
                 optionDefault = Just $ toJSONVia c defaultValue,
                 optionAlternativeDefaults = [],
                 optionRequirement = OptionOptional,
                 optionDocumentedDefault = Nothing,
-                optionExample = Nothing
+                optionExample = keyExample c mDesc
               }
         PureCodec _ -> M.empty
         ApCodec c1 c2 ->
@@ -174,7 +209,7 @@ objectCodecNixOptions =
             (go c1)
             (go c2)
         BimapCodec _ _ c -> go c
-        EitherCodec _ c1 c2 -> mergeAlternatives (go c1) (go c2)
+        EitherCodec _ _ c1 c2 -> mergeAlternatives (go c1) (go c2)
    in simplifyOptions . go
 
 -- | The options of a choice between objects.
@@ -288,12 +323,27 @@ optionDescriptionFor mDesc c =
 -- comments are about something the option is made of rather than about the
 -- option.
 valueCodecComments :: ValueCodec input output -> [Text]
-valueCodecComments = \case
-  CommentCodec comment c -> comment : valueCodecComments c
-  BimapCodec _ _ c -> valueCodecComments c
-  EitherCodec _ NullCodec c -> valueCodecComments c
-  EitherCodec _ c NullCodec -> valueCodecComments c
-  _ -> []
+valueCodecComments c =
+  docsDescriptions (codecDocs c) ++ case c of
+    BimapCodec _ _ c' -> valueCodecComments c'
+    ReferenceCodec _ c' -> valueCodecComments c'
+    EitherCodec _ _ (NullCodec _ _) c' -> valueCodecComments c'
+    EitherCodec _ _ c' (NullCodec _ _) -> valueCodecComments c'
+    _ -> []
+
+-- | The example on a value codec, for the option's @example@.
+--
+-- Found through the same codecs as 'valueCodecComments', for the same reasons.
+-- When there is more than one, the outermost wins, because it describes the
+-- more specific use.
+valueCodecExample :: ValueCodec input output -> Maybe JSON.Value
+valueCodecExample c =
+  docsExample (codecDocs c) <|> case c of
+    BimapCodec _ _ c' -> valueCodecExample c'
+    ReferenceCodec _ c' -> valueCodecExample c'
+    EitherCodec _ _ (NullCodec _ _) c' -> valueCodecExample c'
+    EitherCodec _ _ c' (NullCodec _ _) -> valueCodecExample c'
+    _ -> Nothing
 
 data Option = Option
   { optionType :: !(Maybe OptionType),

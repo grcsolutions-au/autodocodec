@@ -1,0 +1,12 @@
+ref: KeyDocs
+def: KeyDocs
+start: # required
+  # the first night
+  # title: Start date
+  # example: 2024-01-01
+  <string>
+nights: # optional
+  # how many nights
+  # title: Nights
+  # example: 3
+  <integer> # 64 bit signed integer

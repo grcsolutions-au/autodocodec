@@ -1,0 +1,7 @@
+NumberCodec
+  Nothing
+  (NumberTypeIEEE754
+     FloatingTypeFloat
+     NonFiniteOptions
+       { nonFiniteAllowNaN = False , nonFiniteAllowInfinities = False }
+     Bounds { boundsLower = Nothing , boundsUpper = Nothing })

@@ -15,7 +15,6 @@ module Autodocodec.Class where
 import Autodocodec.Codec
 import Data.Aeson (FromJSONKey, ToJSONKey)
 import qualified Data.Aeson as JSON
-import Numeric.Natural
 #if MIN_VERSION_aeson(2,0,0)
 import Data.Aeson.KeyMap (KeyMap)
 #endif
@@ -42,6 +41,7 @@ import Data.Time
 import Data.Vector (Vector)
 import Data.Void
 import Data.Word
+import Numeric.Natural
 
 -- | A class for values which have a canonical codec.
 --
@@ -63,7 +63,7 @@ class HasCodec value where
   {-# MINIMAL codec #-}
 
 instance HasCodec Void where
-  codec = bimapCodec (\_ -> Left "Cannot decode a Void.") absurd valueCodec
+  codec = voidCodec
 
 instance HasCodec Bool where
   codec = boolCodec
@@ -77,51 +77,53 @@ instance HasCodec Char where
           [] -> Left "Expected exactly 1 character, but got none."
           [c] -> Right c
           s -> Left $ "Expected exactly 1 character, but got more:" <> s
-     in bimapCodec parseChar (: []) stringCodec
+        exactlyOne = Bounds (Just 1) (Just 1)
+     in withExample '?' $
+          bimapCodec parseChar (: []) (stringWithBoundsCodec exactlyOne)
   listCodecForStringCompatibility = stringCodec
 
 instance HasCodec Text where
   codec = textCodec
 
 instance HasCodec LT.Text where
-  codec = dimapCodec LT.fromStrict LT.toStrict textCodec
+  codec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeLazyText emptyBounds)
 
 instance HasCodec Scientific where
   codec = scientificCodec
 
 instance HasCodec Int where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeInt emptyBounds Nothing
 
 instance HasCodec Int8 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeInt8 emptyBounds Nothing
 
 instance HasCodec Int16 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeInt16 emptyBounds Nothing
 
 instance HasCodec Int32 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeInt32 emptyBounds Nothing
 
 instance HasCodec Int64 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeInt64 emptyBounds Nothing
 
 -- | This instance uses the "safe" 'integerCodec'.
 instance HasCodec Integer where
   codec = integerCodec
 
 instance HasCodec Word where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeWord emptyBounds Nothing
 
 instance HasCodec Word8 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeWord8 emptyBounds Nothing
 
 instance HasCodec Word16 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeWord16 emptyBounds Nothing
 
 instance HasCodec Word32 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeWord32 emptyBounds Nothing
 
 instance HasCodec Word64 where
-  codec = boundedIntegralCodec
+  codec = integralCodecWith IntegralTypeWord64 emptyBounds Nothing
 
 -- | This instance uses the "safe" 'naturalCodec'.
 instance HasCodec Natural where
@@ -150,8 +152,8 @@ instance (HasCodec a) => HasCodec (Maybe a) where
 instance (HasCodec l, HasCodec r) => HasCodec (Either l r) where
   codec =
     disjointEitherCodec
-      (ObjectOfCodec Nothing (requiredField' "Left"))
-      (ObjectOfCodec Nothing (requiredField' "Right"))
+      (ObjectOfCodec mempty Nothing (requiredField' "Left"))
+      (ObjectOfCodec mempty Nothing (requiredField' "Right"))
 
 instance (HasCodec a) => HasCodec (Vector a) where
   codec = vectorCodec codec
@@ -182,23 +184,41 @@ instance HasCodec v => HasCodec (KeyMap v) where
   codec = keyMapCodec codec
 #endif
 
+-- The examples of the time instances match the openapi3 library: aeson
+-- encodes them as the same strings.
 instance HasCodec Day where
-  codec = unsafeCodecViaAesonString "Day"
+  codec =
+    named "Day" $
+      withExample (fromGregorian 2016 7 22) $
+        StringCodec mempty (Just "Day") StringTypeDay
 
 instance HasCodec LocalTime where
-  codec = unsafeCodecViaAesonString "LocalTime"
+  codec =
+    named "LocalTime" $
+      withExample (LocalTime (fromGregorian 2016 7 22) (TimeOfDay 7 40 0)) $
+        StringCodec mempty (Just "LocalTime") StringTypeLocalTime
 
 instance HasCodec UTCTime where
-  codec = unsafeCodecViaAesonString "UTCTime"
+  codec =
+    named "UTCTime" $
+      withExample (UTCTime (fromGregorian 2016 7 22) 0) $
+        StringCodec mempty (Just "UTCTime") StringTypeUTCTime
 
 instance HasCodec TimeOfDay where
-  codec = unsafeCodecViaAesonString "TimeOfDay"
+  codec =
+    named "TimeOfDay" $
+      withExample (TimeOfDay 12 33 15) $
+        StringCodec mempty (Just "TimeOfDay") StringTypeTimeOfDay
 
 instance HasCodec ZonedTime where
-  codec = unsafeCodecViaAesonString "ZonedTime"
+  codec =
+    named "ZonedTime" $
+      withExample (ZonedTime (LocalTime (fromGregorian 2016 7 22) (TimeOfDay 7 40 0)) (hoursToTimeZone 3)) $
+        StringCodec mempty (Just "ZonedTime") StringTypeZonedTime
 
+-- | 'NominalDiffTime' has a resolution of one picosecond.
 instance HasCodec NominalDiffTime where
-  codec = dimapCodec realToFrac realToFrac (codec :: JSONCodec Scientific)
+  codec = dimapCodec realToFrac realToFrac (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-12))) emptyBounds) :: JSONCodec Scientific)
 
 instance HasCodec DiffTime where
   codec = dimapCodec realToFrac realToFrac (codec :: JSONCodec Scientific)

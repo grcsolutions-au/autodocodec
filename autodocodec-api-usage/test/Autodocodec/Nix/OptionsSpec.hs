@@ -45,6 +45,7 @@ spec = do
   nixOptionTypeSpec @LT.Text "lazy-text"
   nixOptionTypeSpec @String "string"
   nixOptionTypeSpec @Scientific "scientific"
+  nixOptionTypeSpecVia doubleCodec "double"
   nixOptionTypeSpec @JSON.Object "object"
   nixOptionTypeSpec @JSON.Value "value"
   nixOptionTypeSpec @Int "int"
@@ -87,6 +88,7 @@ spec = do
   nixOptionTypeSpec @Via "via"
   nixOptionTypeSpec @VeryComment "very-comment"
   nixOptionTypeSpec @CommentedFields "commented-fields"
+  nixOptionTypeSpec @KeyDocs "key-docs"
   nixOptionTypeSpec @LegacyValue "legacy-value"
   nixOptionTypeSpec @LegacyObject "legacy-object"
   nixOptionTypeSpec @Ainur "ainur"
@@ -200,6 +202,14 @@ spec = do
               (values :: Map Text JSON.Value)
               `shouldBe` M.empty
 
+  describe "voidCodec" $
+    it "documents no value as an enum of no values" $
+      renderNixOptionTypeVia voidCodec `shouldBe` renderOptionType (OptionTypeEnum [])
+  describe "realCodec" $
+    it "documents the values that aren't finite that a Double allows" $
+      renderNixOptionTypeVia (realCodec FloatingTypeDouble (NonFiniteOptions True False) emptyBounds)
+        `shouldBe` renderNixOptionTypeVia (disjointEitherCodec doubleCodec (literalTextCodec "NaN"))
+
   describe "simplifyOptionType" $ do
     it "collapses a nullOr of a nullOr" $
       simplifyOptionType (OptionTypeNullOr (OptionTypeNullOr (OptionTypeSimple "lib.types.str")))
@@ -211,6 +221,15 @@ spec = do
     it "merges the enums in a oneOf" $
       simplifyOptionType (OptionTypeOneOf [OptionTypeEnum [ExprLitString "a"], OptionTypeEnum [ExprLitString "b"]])
         `shouldBe` OptionTypeEnum [ExprLitString "a", ExprLitString "b"]
+
+  describe "objectCodecNixOptions" $ do
+    let options = objectCodecNixOptions (requiredFieldWith' "when" (codec @Day))
+    it "uses the example on the field's codec as the option's example" $
+      (optionExample =<< M.lookup "when" options) `shouldBe` Just (JSON.String "2016-07-22")
+    it "renders the example as before" $
+      pureGoldenTextFile
+        "test_resources/nix/options/day-field.nix"
+        (renderOptionType (OptionTypeSubmodule options))
 
   describe "simplifyOption" $
     it "simplifies the option's type" $
@@ -246,8 +265,12 @@ nixOptionTypeSpec ::
   (HasCodec a) =>
   FilePath ->
   Spec
-nixOptionTypeSpec filePath =
+nixOptionTypeSpec = nixOptionTypeSpecVia (codec @a)
+
+-- | Like 'nixOptionTypeSpec', for a codec of a type that has no 'HasCodec' instance.
+nixOptionTypeSpecVia :: ValueCodec input output -> FilePath -> Spec
+nixOptionTypeSpecVia c filePath =
   it "outputs the same nix type as before" $
     pureGoldenTextFile
       ("test_resources/nix/options/" <> filePath <> "-type.nix")
-      (renderNixOptionTypeViaCodec @a)
+      (renderNixOptionTypeVia c)

@@ -239,6 +239,17 @@ definedSubmodule [
   };
   recursive = lib.mkOption {
     defaultText = lib.literalMD "Unspecified";
+    type = lib.types.oneOf [
+      lib.types.int
+      (definedSubmodule ["recurse"] {
+        recurse = lib.mkOption {
+          defaultText = lib.literalMD "None, required" // {
+            required = true;
+          };
+          description = "recursive case";
+        };
+      })
+    ];
   };
   required = lib.mkOption {
     defaultText = lib.literalMD "None, required" // {

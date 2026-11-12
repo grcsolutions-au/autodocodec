@@ -1,4 +1,5 @@
-# OptionalFields
+ref: OptionalFields
+def: OptionalFields
 optional: # optional
   <string>
 optional-or-null: # optional

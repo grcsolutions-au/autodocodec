@@ -1,0 +1,14 @@
+{
+    "definitions": {
+        "Float": {
+            "format": "float",
+            "type": "number"
+        }
+    },
+    "info": {
+        "title": "",
+        "version": ""
+    },
+    "paths": {},
+    "swagger": "2.0"
+}

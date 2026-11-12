@@ -23,21 +23,6 @@
         },
         {
             "properties": {
-                "text": {
-                    "type": "string"
-                },
-                "type": {
-                    "const": "this"
-                }
-            },
-            "required": [
-                "type",
-                "text"
-            ],
-            "type": "object"
-        },
-        {
-            "properties": {
                 "int": {
                     "maximum": 9223372036854775807,
                     "minimum": -9223372036854775808,
@@ -50,6 +35,21 @@
             "required": [
                 "type",
                 "int"
+            ],
+            "type": "object"
+        },
+        {
+            "properties": {
+                "text": {
+                    "type": "string"
+                },
+                "type": {
+                    "const": "this"
+                }
+            },
+            "required": [
+                "type",
+                "text"
             ],
             "type": "object"
         }

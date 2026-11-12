@@ -1,4 +1,5 @@
-# ListsExample
+[36mref: ListsExample[m
+[36mdef: ListsExample[m
 [37mpossibly-empty-with-omitted-default[m: # [34moptional[m
   # default: [35m[][m
   # possibly empty list with omitted default empty list
@@ -9,7 +10,9 @@
   - [33m<integer>[m # [32m64 bit signed integer[m
 [37mrequired-non-empty[m: # [31mrequired[m
   # required non-empty list
+  # [32mat least 1 item[m
   - [33m<string>[m
 [37moptional-non-empty[m: # [34moptional[m
   # optional non-empty list
+  # [32mat least 1 item[m
   - [33m<string>[m

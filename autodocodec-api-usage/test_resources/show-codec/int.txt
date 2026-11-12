@@ -1,9 +1,5 @@
-BimapCodec
-  _
-  _
-  (IntegerCodec
-     Nothing
-     Bounds
-       { boundsLower = Just (-9223372036854775808)
-       , boundsUpper = Just 9223372036854775807
-       })
+NumberCodec
+  Nothing
+  (NumberTypeIsScientific
+     (ScientificTypeIntegral IntegralTypeInt Nothing)
+     Bounds { boundsLower = Nothing , boundsUpper = Nothing })

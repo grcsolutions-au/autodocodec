@@ -1,7 +1,15 @@
 {
     "definitions": {
-        "Recursive": {
-            "additionalProperties": true
+        "Recurse": {
+            "properties": {
+                "recurse": {
+                    "$ref": "#/definitions/recursive"
+                }
+            },
+            "required": [
+                "recurse"
+            ],
+            "type": "object"
         },
         "recursive": {
             "additionalProperties": true

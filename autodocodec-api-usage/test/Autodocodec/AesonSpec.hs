@@ -25,6 +25,7 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import Data.HashMap.Strict (HashMap)
 import Data.Int
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map (Map)
@@ -64,6 +65,10 @@ spec = do
   xdescribe "does not hold" $ aesonCodecSpec @String
   aesonCodecErrorSpec @String "string-error-object" "{}"
   aesonCodecSpec @Scientific
+  -- NaN and the infinities are encoded, but don't decode.
+  aesonCodecErrorSpecVia doubleCodec "double-error-null" "null"
+  aesonCodecErrorSpecVia doubleCodec "double-error-big" "1e400"
+  aesonCodecErrorSpecVia doubleCodec "double-error-nan" "\"NaN\""
   aesonCodecErrorSpec @Scientific "scientific-error-string" "\"quux\""
   aesonCodecSpec @JSON.Object
   aesonCodecErrorSpec @JSON.Object "object-error-array" "[5, 6]"
@@ -151,6 +156,24 @@ spec = do
             "or-null-with-default-undocumented" JSON..= JSON.Null
           ]
 
+  describe "labels" $ do
+    it "puts the label of a null codec in its error" $
+      JSON.parseEither (parseJSONVia (NullCodec mempty (Just "Nothing") :: JSONCodec ())) (JSON.Number 5)
+        `shouldBe` Left "Error in $: parsing Nothing failed, expected Null, but encountered Number"
+    it "puts the label of a map codec in its error" $
+      JSON.parseEither (parseJSONVia (HashMapCodec mempty (Just "Scores") (codec @Int) :: JSONCodec (HashMap Text Int))) (JSON.String "x")
+        `shouldBe` Left "Error in $: parsing Scores failed, expected Object, but encountered String"
+
+  describe "unsafeCodecViaAesonString" $ do
+    -- No 'HasCodec' instance uses it any more, but it's still part of the API.
+    let c = unsafeCodecViaAesonString "Day" :: JSONCodec Day
+    it "encodes a value the way aeson does" $
+      forAllValid $ \(d :: Day) ->
+        toJSONVia c d `shouldBe` JSON.toJSON d
+    it "decodes a value the way aeson does" $
+      forAllValid $ \(d :: Day) ->
+        JSON.parseEither (parseJSONVia c) (JSON.toJSON d) `shouldBe` Right d
+
   describe "the object-level helpers" $ do
     it "roundtrips an object through toJSONObjectViaCodec and parseJSONObjectViaCodec" $
       forAllValid $ \(a :: Example) ->
@@ -181,6 +204,15 @@ aesonCodecErrorSpec filePath encoded =
       case decodedWithAutodocodec of
         Left err -> pure err
         Right (Autodocodec (_ :: a)) -> expectationFailure "Should not have succeeded."
+
+-- | Like 'aesonCodecErrorSpec', for a codec of a type that has no 'HasCodec' instance.
+aesonCodecErrorSpecVia :: JSONCodec a -> FilePath -> LB.ByteString -> Spec
+aesonCodecErrorSpecVia c filePath encoded =
+  it "shows the same error as before" $
+    goldenStringFile ("test_resources/error/" <> filePath <> ".txt") $
+      case JSON.eitherDecode encoded >>= JSON.parseEither (parseJSONVia c) of
+        Left err -> pure err
+        Right _ -> expectationFailure "Should not have succeeded."
 
 aesonCodecSpec :: forall a. (Show a, Eq a, Typeable a, GenValid a, ToJSON a, FromJSON a, HasCodec a) => Spec
 aesonCodecSpec =

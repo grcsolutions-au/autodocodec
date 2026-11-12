@@ -1,4 +1,11 @@
 {
-    "$comment": "UTCTime",
-    "type": "string"
+    "$defs": {
+        "UTCTime": {
+            "examples": [
+                "2016-07-22T00:00:00Z"
+            ],
+            "type": "string"
+        }
+    },
+    "$ref": "#/$defs/UTCTime"
 }

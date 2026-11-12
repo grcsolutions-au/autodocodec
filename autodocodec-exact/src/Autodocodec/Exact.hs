@@ -41,6 +41,7 @@ where
 import qualified Autodocodec.Aeson.Compat as Compat
 import Autodocodec.Class
 import Autodocodec.Codec
+import Autodocodec.Document (codecDocs)
 import Control.Monad
 import Control.Monad.Except
 import Control.Monad.Reader
@@ -57,6 +58,7 @@ import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NonEmpty
 import qualified Data.Map.Strict as Map
+import Data.Maybe (maybeToList)
 import Data.Scientific as Scientific
 import Data.Set (Set)
 import qualified Data.Set as Set
@@ -98,70 +100,63 @@ exactParseKey key =
 -- We use type-annotations here for readability of type information that is
 -- gathered to case-matching on GADTs, they aren't strictly necessary.
 goV :: JSON.Value -> Codec JSON.Value void a -> ExactParser a
-goV value = \case
-  NullCodec ->
-    case value of
-      JSON.Null -> return $ coerce ()
-      _ -> exactError $ ExactParseErrorTypeMismatch "null" value
-  BoolCodec mname ->
+goV value c0 = withDocs (codecDocs c0) $ goV' value c0
+
+-- | The docs of a codec, as context for the errors inside it.
+withDocs :: Docs JSON.Value -> ExactParser a -> ExactParser a
+withDocs (Docs ds mt me) =
+  foldr
+    (.)
+    id
+    ( map (withContext . ExactParseContextPieceComment) ds
+        ++ map (withContext . ExactParseContextPieceTitle) (maybeToList mt)
+        ++ map (withContext . ExactParseContextPieceExample) (maybeToList me)
+    )
+
+-- | 'goV', without the docs of the codec.
+goV' :: JSON.Value -> Codec JSON.Value void a -> ExactParser a
+goV' value = \case
+  VoidCodec _ -> exactError ExactParseErrorVoid
+  NullCodec _ mname ->
+    withNamed mname $
+      case value of
+        JSON.Null -> return $ coerce ()
+        _ -> exactError $ ExactParseErrorTypeMismatch "null" value
+  BoolCodec _ mname ->
     withNamed mname $
       case value of
         JSON.Bool b -> return $ coerce b
         _ -> exactError $ ExactParseErrorTypeMismatch "a boolean" value
-  StringCodec mname bounds ->
+  StringCodec _ mname t -> do
+    text <- withNamed mname $ goStringText value t
+    -- Outside the name, as the time codecs used to read their text there.
+    case stringTypeFromText t text of
+      Left err -> exactError $ ExactParseErrorBimapFailure err
+      Right s -> pure $ coerce s
+  NumberCodec _ mname t -> withNamed mname $ coerce <$> goNumber value t
+  ArrayOfCodec _ mname ab c ->
     withNamed mname $
       case value of
-        JSON.String s -> case checkStringBounds bounds s of
-          Left err -> exactError $ ExactParseErrorStringOutOfBounds bounds s err
-          Right s' -> pure $ coerce s'
-        _ -> exactError $ ExactParseErrorTypeMismatch "a string" value
-  IntegerCodec mname bounds ->
-    withNamed mname $
-      case value of
-        JSON.Number unsafeS ->
-          let safetyBounds =
-                Bounds
-                  { boundsLower = Just $ scientific (-1) 1024,
-                    boundsUpper = Just $ scientific 1 1024
-                  }
-           in case checkBounds safetyBounds unsafeS of
-                Left err -> exactError $ ExactParseErrorUnsafeNumber safetyBounds unsafeS err
-                Right s ->
-                  case Scientific.floatingOrInteger s :: Either Double Integer of
-                    Left _ -> exactError $ ExactParseErrorTypeMismatch "an integer" value
-                    Right i -> case checkBounds bounds i of
-                      Left err -> exactError $ ExactParseErrorIntegerOutOfBounds bounds i err
-                      Right i' -> pure $ coerce i'
-        _ -> exactError $ ExactParseErrorTypeMismatch "an integer" value
-  NumberCodec mname bounds ->
-    withNamed mname $
-      case value of
-        JSON.Number s ->
-          case checkBounds bounds s of
-            Left err -> exactError $ ExactParseErrorNumberOutOfBounds bounds s err
-            Right s' -> pure $ coerce s'
-        _ -> exactError $ ExactParseErrorTypeMismatch "a number" value
-  ArrayOfCodec mname c ->
-    withNamed mname $
-      case value of
-        JSON.Array array ->
-          coerce
-            <$> Vector.imapM
-              ( \ix v ->
-                  withContext (ExactParseContextPieceArrayIndex ix) $
-                    goV v c
-              )
-              array
+        JSON.Array array -> case checkArrayBounds ab array of
+          Left err -> exactError $ ExactParseErrorArrayOutOfBounds ab (Vector.length array) err
+          Right _ ->
+            coerce
+              <$> Vector.imapM
+                ( \ix v ->
+                    withContext (ExactParseContextPieceArrayIndex ix) $
+                      goV v c
+                )
+                array
         _ -> exactError $ ExactParseErrorTypeMismatch "an array" value
-  ObjectOfCodec mname oc ->
+  ObjectOfCodec _ mname oc ->
     withNamed mname $
       case value of
         JSON.Object o ->
           withUnrecognisedKeys o $
             goO o oc
         _ -> exactError $ ExactParseErrorTypeMismatch "an object" value
-  HashMapCodec c ->
-    case value of
+  HashMapCodec _ mname c ->
+    withNamed mname $ case value of
       JSON.Object o ->
         coerce $
           withUnrecognisedKeys o $
@@ -181,8 +176,8 @@ goV value = \case
                 )
                 (Compat.toList o)
       _ -> exactError $ ExactParseErrorTypeMismatch "an object" value
-  MapCodec c ->
-    case value of
+  MapCodec _ mname c ->
+    withNamed mname $ case value of
       JSON.Object o ->
         coerce $
           withUnrecognisedKeys o $
@@ -202,9 +197,9 @@ goV value = \case
                 )
                 (Compat.toList o)
       _ -> exactError $ ExactParseErrorTypeMismatch "an object" value
-  ValueCodec ->
+  ValueCodec _ ->
     pure $ coerce value
-  EqCodec expected c -> do
+  EqCodec _ expected c -> do
     actual <- goV value c
     if expected == actual
       then pure (coerce actual)
@@ -214,7 +209,7 @@ goV value = \case
     case f old of
       Left err -> exactError $ ExactParseErrorBimapFailure err
       Right new -> pure new
-  EitherCodec u c1 c2 -> do
+  EitherCodec _ u c1 c2 -> do
     ctx <- ask
     let errOrFirst = runExactParserWithContext ctx $ Left <$> goV value c1
         errOrSecond = runExactParserWithContext ctx $ Right <$> goV value c2
@@ -240,12 +235,12 @@ goV value = \case
           (Right _, Right _) -> exactError ExactParseErrorDisjointBothSucceeded
           (Left lErr, Left rErr) ->
             exactError $ ExactParseErrorDisjointBothFailed lErr rErr
-  CommentCodec comment c ->
-    withContext (ExactParseContextPieceComment comment) $
-      goV value c
-  ReferenceCodec ref c ->
-    withContext (ExactParseContextPieceReference ref) $
-      goV value c
+  ReferenceCodec ref c
+    -- The label inside already names it: see 'object'.
+    | codecLabel c == Just (Label (unSchemaName ref)) -> goV value c
+    | otherwise ->
+        withContext (ExactParseContextPieceReference (unSchemaName ref)) $
+          goV value c
 
 goO :: JSON.Object -> Codec JSON.Object void a -> ExactObjectParser a
 goO value = \case
@@ -254,7 +249,7 @@ goO value = \case
     case f old of
       Left err -> exactError $ ExactParseErrorBimapFailure err
       Right new -> pure new
-  EitherCodec u c1 c2 -> do
+  EitherCodec _ u c1 c2 -> do
     ctx <- ask
     before <- get
     let errOrFirst = runExactObjectParserWithContext ctx before $ Left <$> goO value c1
@@ -289,7 +284,7 @@ goO value = \case
             (Left lErr, Left rErr) ->
               exactError $ ExactParseErrorDisjointBothFailed lErr rErr
   DiscriminatedUnionCodec discriminatorName _ hm -> do
-    let key = Compat.toKey discriminatorName
+    let key = Compat.toKey (unKeyName discriminatorName)
     discriminator <- withContext (ExactParseContextPieceKey key Nothing) $ do
       case Compat.lookupKey key (value :: JSON.Object) of
         Nothing -> exactError $ ExactParseErrorMissingDiscriminator key value
@@ -301,44 +296,44 @@ goO value = \case
     case HashMap.lookup discriminator hm of
       Nothing -> exactError $ ExactParseErrorUnknownDiscriminator discriminator value
       Just (codecName, c) ->
-        withContext (ExactParseContextPieceDiscriminator discriminator codecName) $
+        withContext (ExactParseContextPieceDiscriminator discriminator (unSchemaName codecName)) $
           goO value c
   RequiredKeyCodec k c mDoc ->
     coerce $ do
-      let key = Compat.toKey k
+      let key = Compat.toKey (unKeyName k)
       case Compat.lookupKey key value of
         Nothing -> exactError $ ExactParseErrorMissingRequiredKey key value
         Just v ->
-          withContext (ExactParseContextPieceKey key mDoc) $ do
+          withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $ do
             recogniseKey key
             liftValueParser $
               goV v c
   OptionalKeyCodec k c mDoc ->
     coerce $ do
-      let key = Compat.toKey k
+      let key = Compat.toKey (unKeyName k)
       forM (Compat.lookupKey key value) $ \v ->
-        withContext (ExactParseContextPieceKey key mDoc) $ do
+        withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $ do
           recogniseKey key
           liftValueParser $
             goV v c
   OptionalKeyWithDefaultCodec k c defaultValue mDoc ->
     coerce $ do
-      let key = Compat.toKey k
+      let key = Compat.toKey (unKeyName k)
       case Compat.lookupKey key value of
         Nothing -> pure defaultValue
         Just v ->
-          withContext (ExactParseContextPieceKey key mDoc) $ do
+          withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $ do
             recogniseKey key
             liftValueParser $
               goV v c
   OptionalKeyWithOmittedDefaultCodec k c defaultValue mDoc ->
     coerce $ do
-      let key = Compat.toKey k
+      let key = Compat.toKey (unKeyName k)
       case Compat.lookupKey key value of
         Nothing -> pure defaultValue
         Just v -> do
           recogniseKey key
-          withContext (ExactParseContextPieceKey key mDoc) $
+          withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $
             liftValueParser $
               goV v c
   PureCodec a ->
@@ -408,10 +403,66 @@ withContext ::
 withContext piece =
   local (addContextPiece piece)
 
-withNamed :: Maybe Text -> ExactParser a -> ExactParser a
+-- | The text of a @string@ value, checked against the length bounds of a 'StringType'.
+goStringText :: JSON.Value -> StringType s -> ExactParser Text
+goStringText value t = case value of
+  JSON.String text -> case checkStringBounds (stringTypeBounds t) text of
+    Left err -> exactError $ ExactParseErrorStringOutOfBounds (stringTypeBounds t) text err
+    Right _ -> pure text
+  _ -> exactError $ ExactParseErrorTypeMismatch "a string" value
+
+-- | Parse a @number@ value as the type that a 'NumberType' stands for.
+goNumber :: JSON.Value -> NumberType n -> ExactParser n
+goNumber value t = case value of
+  -- A value that isn't finite is a string: see 'numberTypeToJSON'.
+  JSON.String name
+    | NumberTypeIEEE754 ft o bounds <- t,
+      Just v <- nonFiniteFromText name ->
+        if v `elem` ieee754NonFinite o bounds
+          then pure (ieee754FromNonFinite ft v)
+          else exactError $ ExactParseErrorNonFiniteNotAllowed v
+  -- aeson's instance for the type checks its range, so only the codec's own
+  -- bounds are left to check.
+  JSON.Number s ->
+    case numberTypeCheck t s of
+      Left err -> exactError $ case t of
+        -- The codec's bounds are within the range of its type, so a number
+        -- that aeson refuses is outside them too.
+        NumberTypeIsScientific (ScientificTypeIntegral it _) bounds ->
+          ExactParseErrorIntegerOutOfBounds (withIntegralType it toInteger <$> bounds) (integerPart s) err
+        _ -> ExactParseErrorNumberOutOfBounds (numberTypeScientificBounds t) s err
+      Right n -> pure n
+  _ -> exactError $ ExactParseErrorTypeMismatch expected value
+  where
+    expected = case t of
+      NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> "an integer"
+      _ -> "a number"
+
+-- | The integer part of a number, for an error: @0@ for a number with an
+-- exponent above @1024@, which aeson refuses as an integer rather than build.
+integerPart :: Scientific -> Integer
+integerPart s
+  | Scientific.base10Exponent s > 1024 = 0
+  | otherwise = truncate s
+
+-- | The label of the type check that a codec starts with, if it has one.
+codecLabel :: ValueCodec input output -> Maybe Label
+codecLabel = \case
+  NullCodec _ ml -> ml
+  BoolCodec _ ml -> ml
+  StringCodec _ ml _ -> ml
+  NumberCodec _ ml _ -> ml
+  ArrayOfCodec _ ml _ _ -> ml
+  ObjectOfCodec _ ml _ -> ml
+  HashMapCodec _ ml _ -> ml
+  MapCodec _ ml _ -> ml
+  BimapCodec _ _ c -> codecLabel c
+  _ -> Nothing
+
+withNamed :: Maybe Label -> ExactParser a -> ExactParser a
 withNamed = \case
   Nothing -> id
-  Just name -> withContext (ExactParseContextPieceNamed name)
+  Just name -> withContext (ExactParseContextPieceNamed (unLabel name))
 
 prettyWrapInContext :: ExactParseContext -> [String] -> [String]
 prettyWrapInContext (ExactParseContext context) message =
@@ -425,6 +476,8 @@ data ExactParseContextPiece
   = ExactParseContextPieceKey !Key !(Maybe Text)
   | ExactParseContextPieceArrayIndex !Int
   | ExactParseContextPieceComment !Text
+  | ExactParseContextPieceTitle !Text
+  | ExactParseContextPieceExample !JSON.Value
   | ExactParseContextPieceReference !Text
   | ExactParseContextPieceDiscriminator !Text !Text
   | ExactParseContextPieceNamed !Text
@@ -443,6 +496,10 @@ prettyExactParseContextPiece = \case
     [unwords ["in the array at index", show @Int ix, "(so position", show @Int (ix + 1) <> ")"]]
   ExactParseContextPieceComment comment ->
     appendOnLine ["with comment:"] (T.unpack comment)
+  ExactParseContextPieceTitle t ->
+    appendOnLine ["as part of a schema titled:"] (T.unpack t)
+  ExactParseContextPieceExample e ->
+    appendOnLine ["for example:"] (T.unpack (TE.decodeUtf8 (LB.toStrict (JSON.encodePretty e))))
   ExactParseContextPieceReference ref ->
     appendOnLine ["as part of a schema referred to to as:"] (T.unpack ref)
   ExactParseContextPieceDiscriminator discriminator codecName ->
@@ -494,7 +551,13 @@ data ExactParseErrorMessage
   | ExactParseErrorDisjointBothFailed !ExactParseError !ExactParseError
   | ExactParseErrorUnsafeNumber !(Bounds Scientific) !Scientific !String
   | ExactParseErrorStringOutOfBounds !StringBounds !Text !String
+  | -- | The bounds, the number of items in the array, and the error
+    ExactParseErrorArrayOutOfBounds !ArrayBounds !Int !String
   | ExactParseErrorNumberOutOfBounds !(Bounds Scientific) !Scientific !String
+  | -- | A value that isn't finite that the codec doesn't decode
+    ExactParseErrorNonFiniteNotAllowed !NonFinite
+  | -- | A value of a 'VoidCodec', which decodes no value
+    ExactParseErrorVoid
   | ExactParseErrorIntegerOutOfBounds !(Bounds Integer) !Integer !String
   | ExactParseErrorMissingRequiredKey !Key !JSON.Object
   | ExactParseErrorMissingDiscriminator !Key !JSON.Object
@@ -553,10 +616,15 @@ prettyExactParseErrorMessage = \case
     [unwords ["Rejecting number that would cause excessive memory usage:", show @Scientific s], err]
   ExactParseErrorNumberOutOfBounds _ s err ->
     [unwords ["Number is out of bounds:", show @Scientific s], err]
+  ExactParseErrorNonFiniteNotAllowed v ->
+    [unwords [show @Text (nonFiniteText v), "isn't allowed for this number"]]
+  ExactParseErrorVoid -> ["Cannot decode a Void."]
   ExactParseErrorIntegerOutOfBounds _ i err ->
     [unwords ["Integer is out of bounds:", show @Integer i], err]
   ExactParseErrorStringOutOfBounds _ t err ->
     [unwords ["String is out of bounds:", show @Text t], err]
+  ExactParseErrorArrayOutOfBounds _ n err ->
+    [unwords ["Array is out of bounds:", show @Int n, "items"], err]
   ExactParseErrorMissingRequiredKey key o ->
     appendOnLine' ["Missing required key:", show @Key key ++ ", in object:"] (showObject o)
   ExactParseErrorMissingDiscriminator key o ->

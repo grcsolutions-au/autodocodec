@@ -1,13 +1,21 @@
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 module Autodocodec.Nix.ExpressionSpec (spec) where
 
 import Autodocodec.Nix
+import Control.Applicative ((<|>))
 import qualified Data.Aeson as JSON
+import Data.Char (isDigit)
+import Data.GenValidity.Scientific ()
 import qualified Data.Map.Strict as M
+import Data.Maybe (fromMaybe)
+import Data.Scientific (Scientific, scientific)
 import Data.Text (Text)
+import qualified Data.Text as T
 import Test.Syd
 import Test.Syd.Aeson
+import Test.Syd.Validity
 
 spec :: Spec
 spec = do
@@ -64,6 +72,47 @@ spec = do
       pureGoldenJSONValueFile
         "test_resources/nix/expression/expressions.json"
         (JSON.toJSON (map snd expressions))
+
+  describe "nixNumber" $ do
+    it "writes an integer that Nix can write as an integer as one" $
+      map nixNumber [5, -5, 0, 2 ^ (63 :: Int) - 1, 1 - 2 ^ (63 :: Int)]
+        `shouldBe` ["5", "-5", "0", "9223372036854775807", "-9223372036854775807"]
+    it "writes other numbers as floats with a decimal point" $
+      map
+        nixNumber
+        [ -(2 ^ (63 :: Int)),
+          2 ^ (63 :: Int),
+          1.5,
+          -0.25,
+          1e20,
+          1e21,
+          1e-7,
+          scientific 1 400,
+          scientific 1 (-400)
+        ]
+        `shouldBe` [ "-9223372036854775808.0",
+                     "9223372036854775808.0",
+                     "1.5",
+                     "-0.25",
+                     "100000000000000000000.0",
+                     "1.0e+21",
+                     "1.0e-7",
+                     "1.0e+400",
+                     "1.0e-400"
+                   ]
+    it "writes a number that Nix's lexer reads as one" $
+      forAllValid $ \(s :: Scientific) ->
+        let t = nixNumber s
+         in context (T.unpack t) $ isNixNumber t `shouldBe` True
+    it "puts a negative number in a list in parentheses" $
+      renderExpression (ExprLitList [ExprLitNumber (-1), ExprLitNumber 2])
+        `shouldBe` "[\n  (-1)\n  2\n]\n"
+    it "puts a negative argument in parentheses" $
+      renderExpression (ExprAp (ExprVar "f") (ExprLitNumber (-1)))
+        `shouldBe` "f (-1)\n"
+    it "doesn't put a negative value of an attribute in parentheses" $
+      renderExpression (ExprAttrSet (M.singleton "x" (ExprLitNumber (-1))))
+        `shouldBe` "{\n  x = -1;\n}\n"
 
   describe "renderExpr" $
     it "renders what renderExpression renders" $
@@ -155,3 +204,34 @@ strings =
     "non-ASCII: é ü 漢字 🎉",
     "control \1 character"
   ]
+
+-- | Whether Nix's lexer reads the text as a number literal, with an optional
+-- @-@ in front: an @INT@ that fits in 64 bits, or a @FLOAT@, which is
+-- @(([1-9][0-9]*\.[0-9]*)|(0?\.[0-9]+))([Ee][+-]?[0-9]+)?@.
+isNixNumber :: Text -> Bool
+isNixNumber t0 = isInt t || isFloat t
+  where
+    t = fromMaybe t0 (T.stripPrefix "-" t0)
+    digits = T.all isDigit
+    isInt u =
+      not (T.null u)
+        && digits u
+        && T.length u <= 19
+        && (read (T.unpack u) :: Integer) <= 9223372036854775807
+    isFloat u = case T.break (`elem` ['e', 'E']) u of
+      (mantissa, ex) -> isMantissa mantissa && isExponent ex
+    isMantissa m = case T.break (== '.') m of
+      (whole, point) -> case T.uncons point of
+        Just ('.', fraction) ->
+          digits fraction
+            && ( case T.uncons whole of
+                   Just (d, rest) -> d /= '0' && digits whole && digits rest
+                   Nothing -> not (T.null fraction)
+               )
+            || (whole == "0" && not (T.null fraction) && digits fraction)
+        _ -> False
+    isExponent ex = case T.uncons ex of
+      Nothing -> True
+      Just (_, rest) ->
+        let unsigned = fromMaybe rest (T.stripPrefix "+" rest <|> T.stripPrefix "-" rest)
+         in not (T.null unsigned) && digits unsigned

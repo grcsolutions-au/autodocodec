@@ -28,6 +28,7 @@ library:
   dependencies:
   - aeson
   - autodocodec >= 0.6.0.0
+  - containers
   - unordered-containers
   - insert-ordered-containers
   - lens

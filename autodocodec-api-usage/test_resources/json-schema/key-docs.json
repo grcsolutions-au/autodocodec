@@ -1,0 +1,31 @@
+{
+    "$defs": {
+        "KeyDocs": {
+            "properties": {
+                "nights": {
+                    "$comment": "how many nights",
+                    "examples": [
+                        3
+                    ],
+                    "maximum": 9223372036854775807,
+                    "minimum": -9223372036854775808,
+                    "title": "Nights",
+                    "type": "integer"
+                },
+                "start": {
+                    "$comment": "the first night",
+                    "examples": [
+                        "2024-01-01"
+                    ],
+                    "title": "Start date",
+                    "type": "string"
+                }
+            },
+            "required": [
+                "start"
+            ],
+            "type": "object"
+        }
+    },
+    "$ref": "#/$defs/KeyDocs"
+}

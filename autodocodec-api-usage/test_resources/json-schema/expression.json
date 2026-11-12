@@ -1,8 +1,24 @@
 {
     "$defs": {
         "Expression": {
-            "$comment": "Expression",
             "oneOf": [
+                {
+                    "properties": {
+                        "type": {
+                            "const": "literal"
+                        },
+                        "value": {
+                            "maximum": 9223372036854775807,
+                            "minimum": -9223372036854775808,
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "type",
+                        "value"
+                    ],
+                    "type": "object"
+                },
                 {
                     "properties": {
                         "left": {
@@ -38,23 +54,6 @@
                         "type",
                         "right",
                         "left"
-                    ],
-                    "type": "object"
-                },
-                {
-                    "properties": {
-                        "type": {
-                            "const": "literal"
-                        },
-                        "value": {
-                            "maximum": 9223372036854775807,
-                            "minimum": -9223372036854775808,
-                            "type": "integer"
-                        }
-                    },
-                    "required": [
-                        "type",
-                        "value"
                     ],
                     "type": "object"
                 }

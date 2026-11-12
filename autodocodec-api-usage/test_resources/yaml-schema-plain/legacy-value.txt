@@ -1,4 +1,5 @@
-# LegacyValue
+ref: LegacyValue
+def: LegacyValue
 # any of
 [ 1: # required
     # text 1

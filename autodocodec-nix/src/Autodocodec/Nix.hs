@@ -31,6 +31,7 @@ module Autodocodec.Nix
     Expr,
     renderExpression,
     renderExpr,
+    nixNumber,
   )
 where
 

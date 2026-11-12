@@ -9,6 +9,11 @@
                     "$ref": "#/definitions/Expression"
                 },
                 "type": {
+                    "enum": [
+                        "literal",
+                        "product",
+                        "sum"
+                    ],
                     "type": "string"
                 },
                 "value": {

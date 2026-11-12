@@ -1,81 +1,83 @@
-ObjectOfCodec
-  (Just "ListsExample")
-  (ApCodec
+ReferenceCodec
+  "ListsExample"
+  (ObjectOfCodec
+     (Just "ListsExample")
      (ApCodec
         (ApCodec
+           (ApCodec
+              (BimapCodec
+                 _
+                 _
+                 (OptionalKeyWithOmittedDefaultCodec
+                    "possibly-empty-with-omitted-default"
+                    (BimapCodec
+                       _
+                       _
+                       (ArrayOfCodec
+                          Nothing
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }
+                          (NumberCodec
+                             Nothing
+                             (NumberTypeIsScientific
+                                (ScientificTypeIntegral IntegralTypeInt Nothing)
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                    _
+                    (Docs
+                       [ "possibly empty list with omitted default empty list" ]
+                       Nothing
+                       Nothing)))
+              (BimapCodec
+                 _
+                 _
+                 (OptionalKeyWithDefaultCodec
+                    "possibly-empty-with-default"
+                    (BimapCodec
+                       _
+                       _
+                       (ArrayOfCodec
+                          Nothing
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }
+                          (NumberCodec
+                             Nothing
+                             (NumberTypeIsScientific
+                                (ScientificTypeIntegral IntegralTypeInt Nothing)
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                    _
+                    (Docs
+                       [ "possibly empty list with default empty list" ]
+                       Nothing
+                       Nothing))))
            (BimapCodec
               _
               _
-              (OptionalKeyWithOmittedDefaultCodec
-                 "possibly-empty-with-omitted-default"
+              (RequiredKeyCodec
+                 "required-non-empty"
+                 (Docs [ "required non-empty list" ] Nothing Nothing)
                  (BimapCodec
                     _
                     _
                     (ArrayOfCodec
                        Nothing
-                       (BimapCodec
-                          _
-                          _
-                          (IntegerCodec
-                             Nothing
-                             Bounds
-                               { boundsLower = Just (-9223372036854775808)
-                               , boundsUpper = Just 9223372036854775807
-                               }))))
-                 _
-                 (Just "possibly empty list with omitted default empty list")))
-           (BimapCodec
-              _
-              _
-              (OptionalKeyWithDefaultCodec
-                 "possibly-empty-with-default"
-                 (BimapCodec
-                    _
-                    _
-                    (ArrayOfCodec
-                       Nothing
-                       (BimapCodec
-                          _
-                          _
-                          (IntegerCodec
-                             Nothing
-                             Bounds
-                               { boundsLower = Just (-9223372036854775808)
-                               , boundsUpper = Just 9223372036854775807
-                               }))))
-                 _
-                 (Just "possibly empty list with default empty list"))))
+                       Bounds { boundsLower = Just 1 , boundsUpper = Nothing }
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
         (BimapCodec
            _
            _
-           (RequiredKeyCodec
-              "required-non-empty"
-              (Just "required non-empty list")
+           (OptionalKeyCodec
+              "optional-non-empty"
+              (Docs [ "optional non-empty list" ] Nothing Nothing)
               (BimapCodec
                  _
                  _
                  (ArrayOfCodec
                     Nothing
+                    Bounds { boundsLower = Just 1 , boundsUpper = Nothing }
                     (StringCodec
                        Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         }))))))
-     (BimapCodec
-        _
-        _
-        (OptionalKeyCodec
-           "optional-non-empty"
-           (Just "optional non-empty list")
-           (BimapCodec
-              _
-              _
-              (ArrayOfCodec
-                 Nothing
-                 (StringCodec
-                    Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      }))))))
+                       (StringTypePlain
+                          PlainStringTypeText
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))

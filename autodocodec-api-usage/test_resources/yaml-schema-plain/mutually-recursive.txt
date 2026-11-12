@@ -1,6 +1,7 @@
+ref: MutuallyRecursiveA
 def: MutuallyRecursiveA
-# MutuallyRecursiveA
 relationshipToB: # required
-  # MutuallyRecursiveB
-  relationshipToA: # optional
-    ref: MutuallyRecursiveA
+  ref: MutuallyRecursiveB
+def: MutuallyRecursiveB
+relationshipToA: # optional
+  ref: MutuallyRecursiveA

@@ -30,6 +30,7 @@ library:
   - autodocodec-schema >=0.2.0.2
   - bytestring
   - containers
+  - libyaml
   - path
   - path-io
   - safe-coloured-text >=0.3.0.1

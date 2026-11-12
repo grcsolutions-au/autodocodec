@@ -1,11 +1,3 @@
-CommentCodec
+ReferenceCodec
   "Day"
-  (BimapCodec
-     _
-     _
-     (StringCodec
-        Nothing
-        StringBounds
-          { stringBoundsMinLength = Nothing
-          , stringBoundsMaxLength = Nothing
-          }))
+  (StringCodec (Docs [] Nothing (Just _)) (Just "Day") StringTypeDay)

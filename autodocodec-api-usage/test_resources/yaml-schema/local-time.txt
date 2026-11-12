@@ -1,2 +1,4 @@
-# LocalTime
-[33m<string>[m
+[36mref: LocalTime[m
+[36mdef: LocalTime[m
+# example: [35m2016-07-22T07:40:00[m
+[33m<string>[m # [32mlocal date-time[m

@@ -1,9 +1,5 @@
-BimapCodec
-  _
-  _
-  (StringCodec
-     Nothing
-     StringBounds
-       { stringBoundsMinLength = Nothing
-       , stringBoundsMaxLength = Nothing
-       })
+StringCodec
+  Nothing
+  (StringTypePlain
+     PlainStringTypeString
+     Bounds { boundsLower = Nothing , boundsUpper = Nothing })

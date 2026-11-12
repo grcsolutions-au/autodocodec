@@ -1,0 +1,34 @@
+{
+    "components": {
+        "schemas": {
+            "KeyDocs": {
+                "properties": {
+                    "nights": {
+                        "description": "how many nights",
+                        "example": 3,
+                        "maximum": 9223372036854775807,
+                        "minimum": -9223372036854775808,
+                        "title": "Nights",
+                        "type": "integer"
+                    },
+                    "start": {
+                        "description": "the first night",
+                        "example": "2024-01-01",
+                        "title": "Start date",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "start"
+                ],
+                "type": "object"
+            }
+        }
+    },
+    "info": {
+        "title": "",
+        "version": ""
+    },
+    "openapi": "3.0.0",
+    "paths": {}
+}

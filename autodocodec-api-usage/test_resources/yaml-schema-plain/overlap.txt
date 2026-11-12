@@ -1,14 +1,16 @@
 # any of
-[ # A
-  type: # required
-    a
-  text: # required
-    # text for a
-    <string>
-, # B
-  type: # required
-    b
-  int: # required
-    # int for b
-    <integer> # 64 bit signed integer
+[ ref: A
+, ref: B
 ]
+def: A
+type: # required
+  a
+text: # required
+  # text for a
+  <string>
+def: B
+type: # required
+  b
+int: # required
+  # int for b
+  <integer> # 64 bit signed integer

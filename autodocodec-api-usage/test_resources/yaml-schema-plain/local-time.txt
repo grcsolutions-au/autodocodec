@@ -1,2 +1,4 @@
-# LocalTime
-<string>
+ref: LocalTime
+def: LocalTime
+# example: 2016-07-22T07:40:00
+<string> # local date-time

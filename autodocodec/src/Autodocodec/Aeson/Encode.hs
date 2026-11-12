@@ -24,13 +24,12 @@ import Autodocodec.Codec
 import Data.Aeson (toJSON)
 import qualified Data.Aeson as JSON
 import qualified Data.Aeson.Encoding as JSON
-import Data.Coerce (coerce)
+import Data.Coerce (Coercible, coerce)
 import Data.HashMap.Strict (HashMap)
 import Data.Map (Map)
-import Data.Scientific
-import Data.Text (Text)
 import Data.Vector (Vector)
 import qualified Data.Vector as V
+import Data.Void (Void, absurd)
 
 -- | Implement 'JSON.toJSON' via a type's codec.
 toJSONViaCodec :: (HasCodec a) => a -> JSON.Value
@@ -44,24 +43,24 @@ toJSONObjectVia = flip go
   where
     go :: a -> ObjectCodec a void -> JSON.Object
     go a = \case
-      RequiredKeyCodec k c _ -> Compat.toKey k JSON..= toJSONVia c (coerce a)
+      RequiredKeyCodec k c _ -> Compat.toKey (unKeyName k) JSON..= toJSONVia c (coerce a)
       OptionalKeyCodec k c _ -> case (coerce a :: Maybe _) of
         Nothing -> mempty
-        Just b -> Compat.toKey k JSON..= toJSONVia c b
-      OptionalKeyWithDefaultCodec k c _ mdoc -> go (Just a) (optionalKeyCodec k c mdoc)
-      OptionalKeyWithOmittedDefaultCodec k c defaultValue mdoc ->
+        Just b -> Compat.toKey (unKeyName k) JSON..= toJSONVia c b
+      OptionalKeyWithDefaultCodec k c _ _ -> go (Just a) (optionalKeyCodec (unKeyName k) c Nothing)
+      OptionalKeyWithOmittedDefaultCodec k c defaultValue _ ->
         if coerce a == defaultValue
           then mempty
-          else go a (optionalKeyWithDefaultCodec k (coerce c) (coerce defaultValue) mdoc)
+          else go a (optionalKeyWithDefaultCodec (unKeyName k) (coerce c) (coerce defaultValue) Nothing)
       BimapCodec _ g c -> go (g a) c
       PureCodec _ -> mempty
-      EitherCodec _ c1 c2 -> case (coerce a :: Either _ _) of
+      EitherCodec _ _ c1 c2 -> case (coerce a :: Either _ _) of
         Left a1 -> go a1 c1
         Right a2 -> go a2 c2
       DiscriminatedUnionCodec propertyName mapping _ ->
         case mapping a of
           (discriminatorValue, c) ->
-            Compat.insert (Compat.toKey propertyName) (JSON.String discriminatorValue) $ go a c
+            Compat.insert (Compat.toKey (unKeyName propertyName)) (JSON.String discriminatorValue) $ go a c
       ApCodec oc1 oc2 -> go a oc1 <> go a oc2
 
 -- | Implement 'JSON.toJSON' via a given codec.
@@ -72,22 +71,21 @@ toJSONVia = flip go
     -- gathered to case-matching on GADTs, they aren't strictly necessary.
     go :: a -> ValueCodec a void -> JSON.Value
     go a = \case
-      NullCodec -> JSON.Null
-      BoolCodec _ -> toJSON (coerce a :: Bool)
-      StringCodec _ _ -> toJSON (coerce a :: Text)
-      IntegerCodec _ _ -> toJSON (coerce a :: Integer)
-      NumberCodec _ _ -> toJSON (coerce a :: Scientific)
-      ArrayOfCodec _ c -> toJSON (fmap (`go` c) (coerce a :: Vector _))
-      ObjectOfCodec _ oc -> JSON.Object (toJSONObjectVia oc a)
-      HashMapCodec c -> Compat.liftToJSON (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
-      MapCodec c -> Compat.liftToJSON (`go` c) (`go` listCodec c) (coerce a :: Map _ _)
-      ValueCodec -> (coerce a :: JSON.Value)
-      EqCodec value c -> go value c
+      NullCodec _ _ -> JSON.Null
+      VoidCodec _ -> absurd (coerce a :: Void)
+      BoolCodec _ _ -> toJSON (coerce a :: Bool)
+      StringCodec _ _ t -> withStringType t (toJSON (coerceTo t a))
+      NumberCodec _ _ t -> numberTypeToJSON t (coerceToNumber t a)
+      ArrayOfCodec _ _ _ c -> toJSON (fmap (`go` c) (coerce a :: Vector _))
+      ObjectOfCodec _ _ oc -> JSON.Object (toJSONObjectVia oc a)
+      HashMapCodec _ _ c -> Compat.liftToJSON (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
+      MapCodec _ _ c -> Compat.liftToJSON (`go` c) (`go` listCodec c) (coerce a :: Map _ _)
+      ValueCodec _ -> (coerce a :: JSON.Value)
+      EqCodec _ value c -> go value c
       BimapCodec _ g c -> go (g a) c
-      EitherCodec _ c1 c2 -> case (coerce a :: Either _ _) of
+      EitherCodec _ _ c1 c2 -> case (coerce a :: Either _ _) of
         Left a1 -> go a1 c1
         Right a2 -> go a2 c2
-      CommentCodec _ c -> go a c
       ReferenceCodec _ c -> go a c
 
 -- | Implement 'JSON.toEncoding' via a type's codec.
@@ -102,24 +100,24 @@ toSeriesVia = flip goObject
   where
     goObject :: a -> ObjectCodec a void -> JSON.Series
     goObject a = \case
-      RequiredKeyCodec k c _ -> JSON.pair (Compat.toKey k) (toEncodingVia c (coerce a))
+      RequiredKeyCodec k c _ -> JSON.pair (Compat.toKey (unKeyName k)) (toEncodingVia c (coerce a))
       OptionalKeyCodec k c _ -> case (coerce a :: Maybe _) of
         Nothing -> mempty :: JSON.Series
-        Just b -> JSON.pair (Compat.toKey k) (toEncodingVia c b)
-      OptionalKeyWithDefaultCodec k c _ mdoc -> goObject (Just a) (optionalKeyCodec k c mdoc)
-      OptionalKeyWithOmittedDefaultCodec k c defaultValue mdoc ->
+        Just b -> JSON.pair (Compat.toKey (unKeyName k)) (toEncodingVia c b)
+      OptionalKeyWithDefaultCodec k c _ _ -> goObject (Just a) (optionalKeyCodec (unKeyName k) c Nothing)
+      OptionalKeyWithOmittedDefaultCodec k c defaultValue _ ->
         if coerce a == defaultValue
           then mempty
-          else goObject a (optionalKeyWithDefaultCodec k (coerce c) (coerce defaultValue) mdoc)
+          else goObject a (optionalKeyWithDefaultCodec (unKeyName k) (coerce c) (coerce defaultValue) Nothing)
       PureCodec _ -> mempty :: JSON.Series
       BimapCodec _ g c -> goObject (g a) c
-      EitherCodec _ c1 c2 -> case (coerce a :: Either _ _) of
+      EitherCodec _ _ c1 c2 -> case (coerce a :: Either _ _) of
         Left a1 -> goObject a1 c1
         Right a2 -> goObject a2 c2
       DiscriminatedUnionCodec propertyName mapping _ ->
         case mapping a of
           (discriminatorValue, c) ->
-            JSON.pair (Compat.toKey propertyName) (JSON.toEncoding discriminatorValue) <> goObject a c
+            JSON.pair (Compat.toKey (unKeyName propertyName)) (JSON.toEncoding discriminatorValue) <> goObject a c
       ApCodec oc1 oc2 -> goObject a oc1 <> goObject a oc2
 
 -- | Implement 'JSON.toEncoding' via the given codec.
@@ -128,20 +126,27 @@ toEncodingVia = flip go
   where
     go :: a -> ValueCodec a void -> JSON.Encoding
     go a = \case
-      NullCodec -> JSON.null_
-      BoolCodec _ -> JSON.bool (coerce a :: Bool)
-      StringCodec _ _ -> JSON.text (coerce a :: Text)
-      IntegerCodec _ _ -> JSON.scientific (fromInteger (coerce a :: Integer) :: Scientific)
-      NumberCodec _ _ -> JSON.scientific (coerce a :: Scientific)
-      ArrayOfCodec _ c -> JSON.list (`go` c) (V.toList (coerce a :: Vector _))
-      ObjectOfCodec _ oc -> JSON.pairs (toSeriesVia oc a)
-      HashMapCodec c -> Compat.liftToEncoding (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
-      MapCodec c -> Compat.liftToEncoding (`go` c) (`go` listCodec c) (coerce a :: Map _ _)
-      ValueCodec -> JSON.value (coerce a :: JSON.Value)
-      EqCodec value c -> go value c
+      NullCodec _ _ -> JSON.null_
+      VoidCodec _ -> absurd (coerce a :: Void)
+      BoolCodec _ _ -> JSON.bool (coerce a :: Bool)
+      StringCodec _ _ t -> withStringType t (JSON.toEncoding (coerceTo t a))
+      NumberCodec _ _ t -> numberTypeToEncoding t (coerceToNumber t a)
+      ArrayOfCodec _ _ _ c -> JSON.list (`go` c) (V.toList (coerce a :: Vector _))
+      ObjectOfCodec _ _ oc -> JSON.pairs (toSeriesVia oc a)
+      HashMapCodec _ _ c -> Compat.liftToEncoding (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
+      MapCodec _ _ c -> Compat.liftToEncoding (`go` c) (`go` listCodec c) (coerce a :: Map _ _)
+      ValueCodec _ -> JSON.value (coerce a :: JSON.Value)
+      EqCodec _ value c -> go value c
       BimapCodec _ g c -> go (g a) c
-      EitherCodec _ c1 c2 -> case (coerce a :: Either _ _) of
+      EitherCodec _ _ c1 c2 -> case (coerce a :: Either _ _) of
         Left a1 -> go a1 c1
         Right a2 -> go a2 c2
-      CommentCodec _ c -> go a c
       ReferenceCodec _ c -> go a c
+
+-- | Coerce a value to the type that a 'StringType' stands for.
+coerceTo :: (Coercible a s) => StringType s -> a -> s
+coerceTo _ = coerce
+
+-- | Coerce a value to the type that a 'NumberType' stands for.
+coerceToNumber :: (Coercible a n) => NumberType n -> a -> n
+coerceToNumber _ = coerce

@@ -6,6 +6,7 @@
 module Autodocodec.YamlSpec (spec) where
 
 import Autodocodec
+import Autodocodec.IntegerExtremes
 import Autodocodec.Usage
 import Autodocodec.Yaml
 import qualified Data.Aeson as JSON
@@ -32,6 +33,8 @@ import Data.Semigroup (Dual)
 import qualified Data.Semigroup as Semigroup
 import Data.Set (Set)
 import Data.Text (Text)
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Lazy as LT
 import Data.Time
 import Data.Vector (Vector)
@@ -58,6 +61,7 @@ spec = do
   yamlCodecSpec @LT.Text
   xdescribe "does not hold" $ yamlCodecSpec @String
   xdescribe "does not hold" $ yamlCodecSpec @Scientific
+  -- NaN and the infinities are encoded, but don't decode.
   xdescribe "does not hold" $ yamlCodecSpec @JSON.Object
   xdescribe "does not hold" $ yamlCodecSpec @JSON.Value
   yamlCodecSpec @Int
@@ -111,6 +115,66 @@ spec = do
   yamlCodecSpec @(Const Text Void)
   yamlCodecSpec @Overlap
   yamlCodecSpec @OptionalFields
+
+  describe "encoding a Double" $ do
+    it "encodes the infinities and NaN by their JSON5 names" $
+      let decoded :: SB.ByteString -> Maybe JSON.Value
+          decoded = either (const Nothing) Just . Yaml.decodeEither'
+       in map (decoded . YamlBuilder.toByteString . toYamlVia doubleCodec) [1 / 0, -(1 / 0), 0 / 0]
+            `shouldBe` map Just [JSON.String "Infinity", JSON.String "-Infinity", JSON.String "NaN"]
+    it "encodes a finite number as a number" $
+      either (const Nothing) Just (Yaml.decodeEither' (YamlBuilder.toByteString (toYamlVia doubleCodec 1.5)))
+        `shouldBe` Just (JSON.Number 1.5)
+    it "encodes a finite number in its canonical form, with a decimal point before an exponent" $
+      map (YamlBuilder.toByteString . toYamlVia doubleCodec) [1, 1.5, 1.5e300, 1e-7]
+        `shouldBe` ["1\n", "1.5\n", "1.5e+300\n", "1.0e-7\n"]
+
+  describe "encoding an Integer" $ do
+    let encoded :: Integer -> SB.ByteString
+        encoded = YamlBuilder.toByteString . toYamlViaCodec
+    it "encodes an integer in decimal, however large" $
+      map encoded [0, -5, 10 ^ (25 :: Int), -(10 ^ (25 :: Int))]
+        `shouldBe` ["0\n", "-5\n", "10000000000000000000000000\n", "-10000000000000000000000000\n"]
+    it "encodes every integer type in decimal" $
+      integerExtremes (YamlBuilder.toByteString . toYamlViaCodec)
+        `shouldBe` integerExtremes (\a -> TE.encodeUtf8 (T.pack (show a <> "\n")))
+    it "encodes any integer in decimal" $
+      forAllValid $
+        \(i :: Integer) -> encoded i `shouldBe` TE.encodeUtf8 (T.pack (show i <> "\n"))
+
+  describe "encoding a Scientific" $ do
+    let encoded :: Scientific -> SB.ByteString
+        encoded = YamlBuilder.toByteString . toYamlVia scientificCodec
+        roundtrip :: Scientific -> Maybe JSON.Value
+        roundtrip = either (const Nothing) Just . Yaml.decodeEither' . encoded
+        numbers =
+          [ 5,
+            Data.Scientific.scientific 50 (-1),
+            1.5,
+            1e20,
+            1e21,
+            1e-7,
+            Data.Scientific.scientific 1 1000000000,
+            Data.Scientific.scientific (-3) 2000,
+            Data.Scientific.scientific 1 (-1000000000)
+          ]
+    it "encodes a number in its canonical form, with a decimal point before an exponent" $
+      map encoded numbers
+        `shouldBe` [ "5\n",
+                     "5\n",
+                     "1.5\n",
+                     "100000000000000000000\n",
+                     "1.0e+21\n",
+                     "1.0e-7\n",
+                     "1.0e+1000000000\n",
+                     "-3.0e+2000\n",
+                     "1.0e-1000000000\n"
+                   ]
+    it "reads back the numbers it encodes" $
+      map roundtrip numbers `shouldBe` map (Just . JSON.Number) numbers
+    it "reads back any number it encodes" $
+      forAllValid $
+        \(s :: Scientific) -> roundtrip s `shouldBe` Just (JSON.Number s)
 
   describe "readFirstYamlConfigFile" $ do
     it "finds nothing if none of the files exist" $

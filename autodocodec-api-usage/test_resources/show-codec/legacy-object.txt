@@ -1,153 +1,149 @@
-ObjectOfCodec
-  (Just "LegacyObject")
-  (ApCodec
+ReferenceCodec
+  "LegacyObject"
+  (ObjectOfCodec
+     (Just "LegacyObject")
      (ApCodec
         (ApCodec
+           (ApCodec
+              (BimapCodec
+                 _
+                 _
+                 (EitherCodec
+                    PossiblyJointUnion
+                    (RequiredKeyCodec
+                       "1"
+                       (Docs [ "text 1" ] Nothing Nothing)
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                    (RequiredKeyCodec
+                       "1old"
+                       (Docs [ "text 1" ] Nothing Nothing)
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+              (BimapCodec
+                 _
+                 _
+                 (EitherCodec
+                    PossiblyJointUnion
+                    (RequiredKeyCodec
+                       "2"
+                       (Docs [ "text 2" ] Nothing Nothing)
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                    (RequiredKeyCodec
+                       "2old"
+                       (Docs [ "text 2" ] Nothing Nothing)
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
            (BimapCodec
               _
               _
               (EitherCodec
                  PossiblyJointUnion
                  (RequiredKeyCodec
-                    "1"
-                    (Just "text 1")
+                    "3"
+                    (Docs [ "text 3" ] Nothing Nothing)
                     (StringCodec
                        Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         }))
+                       (StringTypePlain
+                          PlainStringTypeText
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
                  (RequiredKeyCodec
-                    "1old"
-                    (Just "text 1")
+                    "3old"
+                    (Docs [ "text 3" ] Nothing Nothing)
                     (StringCodec
                        Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         }))))
-           (BimapCodec
-              _
-              _
-              (EitherCodec
-                 PossiblyJointUnion
-                 (RequiredKeyCodec
-                    "2"
-                    (Just "text 2")
-                    (StringCodec
-                       Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         }))
-                 (RequiredKeyCodec
-                    "2old"
-                    (Just "text 2")
-                    (StringCodec
-                       Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         })))))
+                       (StringTypePlain
+                          PlainStringTypeText
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
         (BimapCodec
            _
            _
            (EitherCodec
               PossiblyJointUnion
               (RequiredKeyCodec
-                 "3"
-                 (Just "text 3")
+                 "newest"
+                 (Docs [ "newest key" ] Nothing Nothing)
                  (StringCodec
                     Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      }))
-              (RequiredKeyCodec
-                 "3old"
-                 (Just "text 3")
-                 (StringCodec
-                    Nothing
-                    StringBounds
-                      { stringBoundsMinLength = Nothing
-                      , stringBoundsMaxLength = Nothing
-                      })))))
-     (BimapCodec
-        _
-        _
-        (EitherCodec
-           PossiblyJointUnion
-           (RequiredKeyCodec
-              "newest"
-              (Just "newest key")
-              (StringCodec
-                 Nothing
-                 StringBounds
-                   { stringBoundsMinLength = Nothing
-                   , stringBoundsMaxLength = Nothing
-                   }))
-           (BimapCodec
-              _
-              _
-              (EitherCodec
-                 PossiblyJointUnion
-                 (RequiredKeyCodec
-                    "newer"
-                    (Just "newer key")
-                    (StringCodec
-                       Nothing
-                       StringBounds
-                         { stringBoundsMinLength = Nothing
-                         , stringBoundsMaxLength = Nothing
-                         }))
-                 (BimapCodec
-                    _
-                    _
-                    (EitherCodec
-                       PossiblyJointUnion
-                       (RequiredKeyCodec
-                          "new"
-                          (Just "new key")
-                          (StringCodec
-                             Nothing
-                             StringBounds
-                               { stringBoundsMinLength = Nothing
-                               , stringBoundsMaxLength = Nothing
-                               }))
-                       (BimapCodec
-                          _
-                          _
-                          (EitherCodec
-                             PossiblyJointUnion
-                             (RequiredKeyCodec
-                                "old"
-                                (Just "old key")
-                                (StringCodec
-                                   Nothing
-                                   StringBounds
-                                     { stringBoundsMinLength = Nothing
-                                     , stringBoundsMaxLength = Nothing
-                                     }))
-                             (BimapCodec
-                                _
-                                _
-                                (EitherCodec
-                                   PossiblyJointUnion
-                                   (RequiredKeyCodec
-                                      "older"
-                                      (Just "older key")
-                                      (StringCodec
-                                         Nothing
-                                         StringBounds
-                                           { stringBoundsMinLength = Nothing
-                                           , stringBoundsMaxLength = Nothing
-                                           }))
-                                   (RequiredKeyCodec
-                                      "oldest"
-                                      (Just "oldest key")
-                                      (StringCodec
-                                         Nothing
-                                         StringBounds
-                                           { stringBoundsMinLength = Nothing
-                                           , stringBoundsMaxLength = Nothing
-                                           })))))))))))))
+                    (StringTypePlain
+                       PlainStringTypeText
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+              (BimapCodec
+                 _
+                 _
+                 (EitherCodec
+                    PossiblyJointUnion
+                    (RequiredKeyCodec
+                       "newer"
+                       (Docs [ "newer key" ] Nothing Nothing)
+                       (StringCodec
+                          Nothing
+                          (StringTypePlain
+                             PlainStringTypeText
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                    (BimapCodec
+                       _
+                       _
+                       (EitherCodec
+                          PossiblyJointUnion
+                          (RequiredKeyCodec
+                             "new"
+                             (Docs [ "new key" ] Nothing Nothing)
+                             (StringCodec
+                                Nothing
+                                (StringTypePlain
+                                   PlainStringTypeText
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                          (BimapCodec
+                             _
+                             _
+                             (EitherCodec
+                                PossiblyJointUnion
+                                (RequiredKeyCodec
+                                   "old"
+                                   (Docs [ "old key" ] Nothing Nothing)
+                                   (StringCodec
+                                      Nothing
+                                      (StringTypePlain
+                                         PlainStringTypeText
+                                         Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                                (BimapCodec
+                                   _
+                                   _
+                                   (EitherCodec
+                                      PossiblyJointUnion
+                                      (RequiredKeyCodec
+                                         "older"
+                                         (Docs [ "older key" ] Nothing Nothing)
+                                         (StringCodec
+                                            Nothing
+                                            (StringTypePlain
+                                               PlainStringTypeText
+                                               Bounds
+                                                 { boundsLower = Nothing
+                                                 , boundsUpper = Nothing
+                                                 })))
+                                      (RequiredKeyCodec
+                                         "oldest"
+                                         (Docs [ "oldest key" ] Nothing Nothing)
+                                         (StringCodec
+                                            Nothing
+                                            (StringTypePlain
+                                               PlainStringTypeText
+                                               Bounds
+                                                 { boundsLower = Nothing
+                                                 , boundsUpper = Nothing
+                                                 })))))))))))))))

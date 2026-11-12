@@ -3,7 +3,7 @@
         "(Either Void Bool)": {
             "properties": {
                 "Left": {
-                    "additionalProperties": true
+                    "description": "Matches no value."
                 },
                 "Right": {
                     "type": "boolean"

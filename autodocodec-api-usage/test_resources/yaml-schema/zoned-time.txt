@@ -1,2 +1,4 @@
-# ZonedTime
-[33m<string>[m
+[36mref: ZonedTime[m
+[36mdef: ZonedTime[m
+# example: [35m2016-07-22T07:40:00+03:00[m
+[33m<string>[m # [32mdate-time with time zone[m

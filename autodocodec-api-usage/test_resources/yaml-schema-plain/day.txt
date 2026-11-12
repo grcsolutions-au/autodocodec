@@ -1,2 +1,4 @@
-# Day
-<string>
+ref: Day
+def: Day
+# example: 2016-07-22
+<string> # date

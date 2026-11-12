@@ -37,6 +37,7 @@ library
       aeson
     , autodocodec >=0.6.0.0
     , base >=4.7 && <5
+    , containers
     , insert-ordered-containers
     , scientific
     , swagger2

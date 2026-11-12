@@ -1,6 +1,7 @@
-ObjectOfCodec
-  (Just "Example")
-  (ApCodec
+ReferenceCodec
+  "Example"
+  (ObjectOfCodec
+     (Just "Example")
      (ApCodec
         (ApCodec
            (ApCodec
@@ -9,217 +10,147 @@ ObjectOfCodec
                     (ApCodec
                        (ApCodec
                           (ApCodec
+                             (ApCodec
+                                (BimapCodec
+                                   _
+                                   _
+                                   (RequiredKeyCodec
+                                      "text"
+                                      (Docs [ "a text" ] Nothing Nothing)
+                                      (StringCodec
+                                         Nothing
+                                         (StringTypePlain
+                                            PlainStringTypeText
+                                            Bounds
+                                              { boundsLower = Nothing , boundsUpper = Nothing }))))
+                                (BimapCodec
+                                   _
+                                   _
+                                   (RequiredKeyCodec
+                                      "bool"
+                                      (Docs [ "a bool" ] Nothing Nothing)
+                                      (BoolCodec Nothing))))
                              (BimapCodec
                                 _
                                 _
                                 (RequiredKeyCodec
-                                   "text"
-                                   (Just "a text")
-                                   (StringCodec
-                                      Nothing
-                                      StringBounds
-                                        { stringBoundsMinLength = Nothing
-                                        , stringBoundsMaxLength = Nothing
-                                        })))
-                             (BimapCodec
-                                _ _ (RequiredKeyCodec "bool" (Just "a bool") (BoolCodec Nothing))))
+                                   "maybe"
+                                   (Docs [ "a maybe text" ] Nothing Nothing)
+                                   (BimapCodec
+                                      _
+                                      _
+                                      (EitherCodec
+                                         PossiblyJointUnion
+                                         (NullCodec Nothing)
+                                         (StringCodec
+                                            Nothing
+                                            (StringTypePlain
+                                               PlainStringTypeText
+                                               Bounds
+                                                 { boundsLower = Nothing
+                                                 , boundsUpper = Nothing
+                                                 })))))))
                           (BimapCodec
                              _
                              _
-                             (RequiredKeyCodec
-                                "maybe"
-                                (Just "a maybe text")
-                                (BimapCodec
-                                   _
-                                   _
-                                   (EitherCodec
-                                      PossiblyJointUnion
-                                      NullCodec
-                                      (StringCodec
-                                         Nothing
-                                         StringBounds
-                                           { stringBoundsMinLength = Nothing
-                                           , stringBoundsMaxLength = Nothing
-                                           }))))))
+                             (OptionalKeyCodec
+                                "optional"
+                                (Docs [ "an optional text" ] Nothing Nothing)
+                                (StringCodec
+                                   Nothing
+                                   (StringTypePlain
+                                      PlainStringTypeText
+                                      Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
                        (BimapCodec
                           _
                           _
                           (OptionalKeyCodec
-                             "optional"
-                             (Just "an optional text")
-                             (StringCodec
-                                Nothing
-                                StringBounds
-                                  { stringBoundsMinLength = Nothing
-                                  , stringBoundsMaxLength = Nothing
-                                  }))))
+                             "optional-or-null"
+                             (Docs [ "an optional-or-null text" ] Nothing Nothing)
+                             (BimapCodec
+                                _
+                                _
+                                (EitherCodec
+                                   PossiblyJointUnion
+                                   (NullCodec Nothing)
+                                   (StringCodec
+                                      Nothing
+                                      (StringTypePlain
+                                         PlainStringTypeText
+                                         Bounds
+                                           { boundsLower = Nothing , boundsUpper = Nothing })))))))
                     (BimapCodec
                        _
                        _
-                       (OptionalKeyCodec
-                          "optional-or-null"
-                          (Just "an optional-or-null text")
-                          (BimapCodec
-                             _
-                             _
-                             (EitherCodec
-                                PossiblyJointUnion
-                                NullCodec
-                                (StringCodec
-                                   Nothing
-                                   StringBounds
-                                     { stringBoundsMinLength = Nothing
-                                     , stringBoundsMaxLength = Nothing
-                                     }))))))
-                 (BimapCodec
-                    _
-                    _
-                    (OptionalKeyWithDefaultCodec
-                       "optional-with-default"
-                       (StringCodec
-                          Nothing
-                          StringBounds
-                            { stringBoundsMinLength = Nothing
-                            , stringBoundsMaxLength = Nothing
-                            })
-                       _
-                       (Just "an optional text with a default"))))
-              (BimapCodec
-                 _
-                 _
-                 (OptionalKeyWithOmittedDefaultCodec
-                    "optional-with-null-default"
-                    (BimapCodec
-                       _
-                       _
-                       (ArrayOfCodec
-                          Nothing
+                       (OptionalKeyWithDefaultCodec
+                          "optional-with-default"
                           (StringCodec
                              Nothing
-                             StringBounds
-                               { stringBoundsMinLength = Nothing
-                               , stringBoundsMaxLength = Nothing
-                               })))
-                    _
-                    (Just
-                       "an optional list of texts with a default empty list where the empty list would be omitted"))))
-           (BimapCodec
-              _
-              _
-              (OptionalKeyWithOmittedDefaultCodec
-                 "single-or-list"
+                             (StringTypePlain
+                                PlainStringTypeText
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                          _
+                          (Docs [ "an optional text with a default" ] Nothing Nothing))))
                  (BimapCodec
                     _
                     _
-                    (EitherCodec
-                       PossiblyJointUnion
-                       (StringCodec
-                          Nothing
-                          StringBounds
-                            { stringBoundsMinLength = Nothing
-                            , stringBoundsMaxLength = Nothing
-                            })
+                    (OptionalKeyWithOmittedDefaultCodec
+                       "optional-with-null-default"
                        (BimapCodec
                           _
                           _
                           (ArrayOfCodec
                              Nothing
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }
                              (StringCodec
                                 Nothing
-                                StringBounds
-                                  { stringBoundsMinLength = Nothing
-                                  , stringBoundsMaxLength = Nothing
-                                  })))))
-                 _
-                 (Just
-                    "an optional list that can also be specified as a single element"))))
-        (BimapCodec
-           _
-           _
-           (RequiredKeyCodec
-              "fruit"
-              (Just "fruit!!")
+                                (StringTypePlain
+                                   PlainStringTypeText
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                       _
+                       (Docs
+                          [ "an optional list of texts with a default empty list where the empty list would be omitted"
+                          ]
+                          Nothing
+                          Nothing))))
               (BimapCodec
                  _
                  _
-                 (EitherCodec
-                    DisjointUnion
-                    (BimapCodec
-                       _
-                       _
-                       (EqCodec
-                          "Apple"
-                          (StringCodec
-                             Nothing
-                             StringBounds
-                               { stringBoundsMinLength = Nothing
-                               , stringBoundsMaxLength = Nothing
-                               })))
+                 (OptionalKeyWithOmittedDefaultCodec
+                    "single-or-list"
                     (BimapCodec
                        _
                        _
                        (EitherCodec
-                          DisjointUnion
+                          PossiblyJointUnion
+                          (StringCodec
+                             Nothing
+                             (StringTypePlain
+                                PlainStringTypeText
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
                           (BimapCodec
                              _
                              _
-                             (EqCodec
-                                "Orange"
+                             (ArrayOfCodec
+                                Nothing
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }
                                 (StringCodec
                                    Nothing
-                                   StringBounds
-                                     { stringBoundsMinLength = Nothing
-                                     , stringBoundsMaxLength = Nothing
-                                     })))
-                          (BimapCodec
-                             _
-                             _
-                             (EitherCodec
-                                DisjointUnion
-                                (BimapCodec
-                                   _
-                                   _
-                                   (EqCodec
-                                      "Banana"
-                                      (StringCodec
-                                         Nothing
-                                         StringBounds
-                                           { stringBoundsMinLength = Nothing
-                                           , stringBoundsMaxLength = Nothing
-                                           })))
-                                (BimapCodec
-                                   _
-                                   _
-                                   (EqCodec
-                                      "Melon"
-                                      (StringCodec
-                                         Nothing
-                                         StringBounds
-                                           { stringBoundsMinLength = Nothing
-                                           , stringBoundsMaxLength = Nothing
-                                           }))))))))))))
-     (BimapCodec
-        _
-        _
-        (RequiredKeyCodec
-           "shape"
-           (Just "shape!?")
+                                   (StringTypePlain
+                                      PlainStringTypeText
+                                      Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+                    _
+                    (Docs
+                       [ "an optional list that can also be specified as a single element"
+                       ]
+                       Nothing
+                       Nothing))))
            (BimapCodec
               _
               _
-              (EitherCodec
-                 DisjointUnion
-                 (BimapCodec
-                    _
-                    _
-                    (EqCodec
-                       "circle"
-                       (StringCodec
-                          Nothing
-                          StringBounds
-                            { stringBoundsMinLength = Nothing
-                            , stringBoundsMaxLength = Nothing
-                            })))
+              (RequiredKeyCodec
+                 "fruit"
+                 (Docs [ "fruit!!" ] Nothing Nothing)
                  (BimapCodec
                     _
                     _
@@ -229,21 +160,105 @@ ObjectOfCodec
                           _
                           _
                           (EqCodec
-                             "square"
+                             "Apple"
                              (StringCodec
                                 Nothing
-                                StringBounds
-                                  { stringBoundsMinLength = Nothing
-                                  , stringBoundsMaxLength = Nothing
-                                  })))
+                                (StringTypePlain
+                                   PlainStringTypeText
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                        (BimapCodec
                           _
                           _
-                          (EqCodec
-                             "rectangle"
-                             (StringCodec
-                                Nothing
-                                StringBounds
-                                  { stringBoundsMinLength = Nothing
-                                  , stringBoundsMaxLength = Nothing
-                                  }))))))))))
+                          (EitherCodec
+                             DisjointUnion
+                             (BimapCodec
+                                _
+                                _
+                                (EqCodec
+                                   "Orange"
+                                   (StringCodec
+                                      Nothing
+                                      (StringTypePlain
+                                         PlainStringTypeText
+                                         Bounds
+                                           { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             (BimapCodec
+                                _
+                                _
+                                (EitherCodec
+                                   DisjointUnion
+                                   (BimapCodec
+                                      _
+                                      _
+                                      (EqCodec
+                                         "Banana"
+                                         (StringCodec
+                                            Nothing
+                                            (StringTypePlain
+                                               PlainStringTypeText
+                                               Bounds
+                                                 { boundsLower = Nothing
+                                                 , boundsUpper = Nothing
+                                                 }))))
+                                   (BimapCodec
+                                      _
+                                      _
+                                      (EqCodec
+                                         "Melon"
+                                         (StringCodec
+                                            Nothing
+                                            (StringTypePlain
+                                               PlainStringTypeText
+                                               Bounds
+                                                 { boundsLower = Nothing
+                                                 , boundsUpper = Nothing
+                                                 })))))))))))))
+        (BimapCodec
+           _
+           _
+           (RequiredKeyCodec
+              "shape"
+              (Docs [ "shape!?" ] Nothing Nothing)
+              (BimapCodec
+                 _
+                 _
+                 (EitherCodec
+                    DisjointUnion
+                    (BimapCodec
+                       _
+                       _
+                       (EqCodec
+                          "circle"
+                          (StringCodec
+                             Nothing
+                             (StringTypePlain
+                                PlainStringTypeText
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                    (BimapCodec
+                       _
+                       _
+                       (EitherCodec
+                          DisjointUnion
+                          (BimapCodec
+                             _
+                             _
+                             (EqCodec
+                                "square"
+                                (StringCodec
+                                   Nothing
+                                   (StringTypePlain
+                                      PlainStringTypeText
+                                      Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                          (BimapCodec
+                             _
+                             _
+                             (EqCodec
+                                "rectangle"
+                                (StringCodec
+                                   Nothing
+                                   (StringTypePlain
+                                      PlainStringTypeText
+                                      Bounds
+                                        { boundsLower = Nothing
+                                        , boundsUpper = Nothing
+                                        }))))))))))))
