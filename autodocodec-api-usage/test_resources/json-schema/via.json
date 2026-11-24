@@ -12,11 +12,12 @@
                 }
             },
             "required": [
-                "two",
-                "one"
+                "one",
+                "two"
             ],
             "type": "object"
         }
     },
-    "$ref": "#/$defs/Via"
+    "$ref": "#/$defs/Via",
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

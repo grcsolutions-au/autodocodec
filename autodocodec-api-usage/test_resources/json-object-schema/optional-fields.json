@@ -1,4 +1,5 @@
 {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "properties": {
         "optional": {
             "type": "string"
@@ -32,7 +33,8 @@
                 {
                     "type": "string"
                 }
-            ]
+            ],
+            "default": "default"
         },
         "or-null-with-default-undocumented": {
             "anyOf": [
@@ -42,7 +44,8 @@
                 {
                     "type": "string"
                 }
-            ]
+            ],
+            "default": "default"
         },
         "or-null-with-omitted-default": {
             "$comment": "an or-null field with an omitted default",
@@ -53,7 +56,8 @@
                 {
                     "type": "string"
                 }
-            ]
+            ],
+            "default": "default"
         },
         "or-null-with-omitted-default-undocumented": {
             "anyOf": [
@@ -63,12 +67,15 @@
                 {
                     "type": "string"
                 }
-            ]
+            ],
+            "default": "default"
         },
         "with-default": {
+            "default": "default",
             "type": "string"
         },
         "with-omitted-default": {
+            "default": "default",
             "type": "string"
         }
     },

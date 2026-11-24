@@ -1,4 +1,5 @@
 {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "properties": {
         "one": {
             "$comment": "first field",
@@ -10,8 +11,8 @@
         }
     },
     "required": [
-        "two",
-        "one"
+        "one",
+        "two"
     ],
     "type": "object"
 }

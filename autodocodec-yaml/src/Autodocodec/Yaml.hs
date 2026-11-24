@@ -16,8 +16,7 @@ module Autodocodec.Yaml
     renderPlainSchemaVia,
     schemaChunksViaCodec,
     schemaChunksVia,
-    jsonSchemaChunks,
-    jsonSchemaChunkLines,
+    schemaChunkLinesVia,
 
     -- * Instantiating @ToYaml@
     toYamlViaCodec,

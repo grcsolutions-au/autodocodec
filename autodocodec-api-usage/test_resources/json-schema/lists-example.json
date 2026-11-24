@@ -12,6 +12,7 @@
                 },
                 "possibly-empty-with-default": {
                     "$comment": "possibly empty list with default empty list",
+                    "default": [],
                     "items": {
                         "maximum": 9223372036854775807,
                         "minimum": -9223372036854775808,
@@ -21,6 +22,7 @@
                 },
                 "possibly-empty-with-omitted-default": {
                     "$comment": "possibly empty list with omitted default empty list",
+                    "default": [],
                     "items": {
                         "maximum": 9223372036854775807,
                         "minimum": -9223372036854775808,
@@ -43,5 +45,6 @@
             "type": "object"
         }
     },
-    "$ref": "#/$defs/ListsExample"
+    "$ref": "#/$defs/ListsExample",
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

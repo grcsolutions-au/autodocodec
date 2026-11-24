@@ -87,6 +87,7 @@ tests:
     - genvalidity-text
     - genvalidity-time
     - http-api-data
+    - insert-ordered-containers
     - openapi3
     - path
     - path-io

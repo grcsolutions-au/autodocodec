@@ -1,7 +1,9 @@
 {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "properties": {
         "defaulted": {
             "$comment": "the defaulted field\nmore about the defaulted field",
+            "default": "default",
             "type": "string"
         },
         "optional": {
@@ -30,8 +32,8 @@
         }
     },
     "required": [
-        "undescribed",
-        "required"
+        "required",
+        "undescribed"
     ],
     "type": "object"
 }

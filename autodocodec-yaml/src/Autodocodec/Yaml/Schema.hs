@@ -18,16 +18,12 @@ module Autodocodec.Yaml.Schema
     schemaChunksViaCodec,
     objectSchemaChunksViaCodec,
     schemaChunksVia,
+    schemaChunkLinesVia,
     objectSchemaChunksVia,
-    jsonSchemaChunks,
-    jsonObjectSchemaChunks,
-    jsonSchemaChunkLines,
-    jsonObjectSchemaChunkLines,
   )
 where
 
 import Autodocodec
-import Autodocodec.Schema
 import Data.Bits (finiteBitSize)
 import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -83,7 +79,12 @@ objectSchemaChunksViaCodec = objectSchemaChunksVia (objectCodec @a)
 
 -- | Produce potentially-coloured 'Chunk's for a human-readable schema for a given codec.
 schemaChunksVia :: ValueCodec input output -> [Chunk]
-schemaChunksVia = unlinesChunks . documentationChunks docValueChunks . documentCodec
+schemaChunksVia = unlinesChunks . schemaChunkLinesVia
+
+-- | Like 'schemaChunksVia', as lines of 'Chunk's, so that they can be
+-- indented or put after something else on the first line.
+schemaChunkLinesVia :: ValueCodec input output -> [[Chunk]]
+schemaChunkLinesVia = documentationChunks docValueChunks . documentCodec
 
 -- | Produce potentially-coloured 'Chunk's for a human-readable schema for a given object codec.
 objectSchemaChunksVia :: ObjectCodec input output -> [Chunk]
@@ -94,61 +95,6 @@ objectSchemaChunksVia = unlinesChunks . documentationChunks docObjectChunks . do
 documentationChunks :: (a -> [[Chunk]]) -> Documentation a -> [[Chunk]]
 documentationChunks render (Documentation root definitions) =
   render root ++ concat [defineChunks name (docValueChunks d) | (SchemaName name, d) <- M.toList definitions]
-
--- TODO: The functions that render a 'JSONSchema' are only kept because
--- @opt-env-conf@ uses 'jsonSchemaChunkLines': it keeps a 'JSONSchema' for
--- each setting in its docs.  Remove them once it renders from the codec,
--- with 'schemaChunksVia'.
---
--- A 'JSONSchema' has less information than a codec, so these show less:
--- for example, they don't show the size of an integer type.
-
--- | Render a 'JSONSchema' as 'Chunk's
-jsonSchemaChunks :: JSONSchema -> [Chunk]
-jsonSchemaChunks = unlinesChunks . jsonSchemaChunkLines
-
--- | Render an 'ObjectSchema' as 'Chunk's
-jsonObjectSchemaChunks :: ObjectSchema -> [Chunk]
-jsonObjectSchemaChunks = unlinesChunks . jsonObjectSchemaChunkLines
-
--- | Render a 'JSONSchema' as lines of 'Chunk's
-jsonSchemaChunkLines :: JSONSchema -> [[Chunk]]
-jsonSchemaChunkLines = \case
-  AnySchema -> anyChunks
-  NotSchema s -> notChunks s
-  NullSchema -> nullChunks
-  BoolSchema -> boolChunks
-  StringSchema bounds -> stringBoundsChunks bounds
-  IntegerSchema bounds mm -> integerChunks Nothing bounds mm
-  NumberSchema _ e -> [fore yellow "<number>" : notesChunks (multipleOfNotes (minimumExponentMultipleOf e))]
-  ArraySchema ab s -> arrayChunks ab (jsonSchemaChunkLines s)
-  MapSchema s -> mapChunks (jsonSchemaChunkLines s)
-  ObjectSchema os -> jsonObjectSchemaChunkLines os
-  ValueSchema v -> jsonValueChunks v
-  AnyOfSchema ne -> case ne of
-    (NullSchema :| [s]) -> orNullChunks (jsonSchemaChunkLines s)
-    (s :| [NullSchema]) -> orNullChunks (jsonSchemaChunkLines s)
-    _ -> anyOfChunks $ NE.map jsonSchemaChunkLines ne
-  OneOfSchema ne -> case ne of
-    (NullSchema :| [s]) -> orNullChunks (jsonSchemaChunkLines s)
-    (s :| [NullSchema]) -> orNullChunks (jsonSchemaChunkLines s)
-    _ -> oneOfChunks $ NE.map jsonSchemaChunkLines ne
-  CommentSchema comment s -> docToLines comment ++ jsonSchemaChunkLines s
-  TitleSchema t s -> titleChunks t ++ jsonSchemaChunkLines s
-  ExampleSchema e s -> exampleChunks e ++ jsonSchemaChunkLines s
-  RefSchema name -> referenceChunks name
-  WithDefSchema defs s -> jsonSchemaChunkLines s ++ concatMap (uncurry defineChunks . fmap jsonSchemaChunkLines) (M.toList defs)
-
--- | Render an 'ObjectSchema' as lines of 'Chunk's
-jsonObjectSchemaChunkLines :: ObjectSchema -> [[Chunk]]
-jsonObjectSchemaChunkLines = \case
-  ObjectAnySchema -> objectAnyChunks
-  ObjectKeySchema k kr ks mdoc -> case kr of
-    Required -> requiredKeyChunks k (jsonSchemaChunkLines ks) (maybe mempty descriptionDocs mdoc)
-    Optional mDefault -> optionalKeyChunks k mDefault (jsonSchemaChunkLines ks) (maybe mempty descriptionDocs mdoc)
-  ObjectAllOfSchema ne -> concatMap jsonObjectSchemaChunkLines $ NE.toList ne
-  ObjectAnyOfSchema ne -> anyOfChunks $ NE.map jsonObjectSchemaChunkLines ne
-  ObjectOneOfSchema ne -> oneOfChunks $ NE.map jsonObjectSchemaChunkLines ne
 
 indent :: [[Chunk]] -> [[Chunk]]
 indent = map ("  " :)
@@ -296,12 +242,6 @@ anyChunks = [[fore yellow "<any>"]]
 nothingChunks :: [[Chunk]]
 nothingChunks = [[fore yellow "<nothing>"]]
 
--- | Not the given schema: no value for not any value.
-notChunks :: JSONSchema -> [[Chunk]]
-notChunks = \case
-  AnySchema -> nothingChunks
-  s -> ["# ", fore green "not"] : jsonSchemaChunkLines s
-
 nullChunks :: [[Chunk]]
 nullChunks = [[fore yellow "null"]]
 
@@ -335,17 +275,6 @@ stringBoundsChunks sb =
         [ " # ",
           fore green $ chunk $ T.pack $ "between " <> show l <> " and " <> show u <> " characters"
         ]
-  ]
-
--- | An integer, with its size, its bounds and the number it must be a multiple of, if it has them.
-integerChunks :: Maybe Text -> Bounds Integer -> Maybe Integer -> [[Chunk]]
-integerChunks mSize bounds mm =
-  [ fore yellow "<integer>"
-      : notesChunks
-        ( [[fore green $ chunk size] | size <- maybeToList mSize]
-            ++ boundsNotes bounds
-            ++ multipleOfNotes mm
-        )
   ]
 
 -- | Notes after a value, on the same line, separated by commas.

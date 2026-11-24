@@ -27,5 +27,6 @@
             "type": "object"
         }
     },
-    "$ref": "#/$defs/KeyDocs"
+    "$ref": "#/$defs/KeyDocs",
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

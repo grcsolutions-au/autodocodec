@@ -10,6 +10,7 @@ module Autodocodec.Aeson.SchemaSpec (spec) where
 import Autodocodec
 import Autodocodec.Schema
 import Autodocodec.Usage
+import Data.Aeson (FromJSON, ToJSON)
 import qualified Data.Aeson as JSON
 import Data.DList (DList)
 import Data.DList.DNonEmpty (DNonEmpty)
@@ -24,9 +25,11 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import qualified Data.HashMap.Strict.InsOrd as InsOrdHashMap
 import Data.Int
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map (Map)
+import Data.Maybe (fromJust, mapMaybe)
 import Data.Monoid (Dual)
 import qualified Data.Monoid as Monoid
 import Data.Scientific
@@ -39,7 +42,7 @@ import Data.Void
 import Data.Word
 import Numeric.Natural
 import Test.QuickCheck
-import Test.Syd
+import Test.Syd hiding (Assertion)
 import Test.Syd.Aeson
 import Test.Syd.Validity
 import Test.Syd.Validity.Utils
@@ -128,7 +131,6 @@ spec = do
   describe "JSONSchema" $ do
     genValidSpec @JSONSchema
     eqSpec @JSONSchema
-    ordSpec @JSONSchema
     xdescribe "does not hold because this property does not hold for Scientific values like -7.85483897507979979e17" $
       it "roundtrips through json and back" $
         forAllValid $ \jsonSchema ->
@@ -145,7 +147,6 @@ spec = do
   describe "ObjectSchema" $ do
     genValidSpec @ObjectSchema
     eqSpec @ObjectSchema
-    ordSpec @ObjectSchema
     it "roundtrips through object and back" $
       forAllValid $ \objectSchema ->
         -- We use the reencode version to survive the ordering change through map
@@ -169,48 +170,63 @@ spec = do
     eqSpec @(Bounds Scientific)
     ordSpec @(Bounds Scientific)
 
-  describe "KeyRequirement" $ do
-    genValidSpec @KeyRequirement
-    ordSpec @KeyRequirement
+  describe "MultipleOf" $ do
+    genValidSpec @MultipleOf
+    ordSpec @MultipleOf
 
 instance GenValid JSONSchema where
+  shrinkValid (JSONSchema annotations assertion) =
+    [JSONSchema annotations' assertion' | (annotations', assertion') <- shrinkValid (annotations, assertion)]
+  genValid = sized $ \n -> do
+    (a, b) <- genSplit n
+    JSONSchema <$> resize a genValid <*> resize b genValid
+
+instance GenValid Annotations where
+  genValid = genValidStructurallyWithoutExtraChecking
+  shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
+
+instance GenValid DefinitionName where
+  genValid = genValidStructurallyWithoutExtraChecking
+  shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
+
+instance GenValid MultipleOf where
+  genValid =
+    oneof
+      [ genValid `suchThatMap` multipleOf,
+        fromJust . multipleOf . scientific 1 <$> choose (-20, 20)
+      ]
+  shrinkValid = mapMaybe multipleOf . shrinkValid . unMultipleOf
+
+instance GenValid Assertion where
   shrinkValid = \case
     AnySchema -> []
-    NotSchema s -> AnySchema : s : (NotSchema <$> shrinkValid s)
+    NotSchema s -> AnySchema : schemaAssertion s : (NotSchema <$> shrinkValid s)
     NullSchema -> [AnySchema]
     BoolSchema -> [AnySchema]
     StringSchema mBounds -> AnySchema : (StringSchema <$> shrinkValid mBounds)
-    IntegerSchema mBounds mm -> AnySchema : [IntegerSchema b mm | b <- shrinkValid mBounds]
-    NumberSchema mBounds e -> AnySchema : [NumberSchema b e | b <- shrinkValid mBounds]
-    MapSchema s -> AnySchema : s : (MapSchema <$> shrinkValid s)
-    ArraySchema ab s -> AnySchema : s : (uncurry ArraySchema <$> shrinkValid (ab, s))
+    IntegerSchema mBounds mm -> AnySchema : (uncurry IntegerSchema <$> shrinkValid (mBounds, mm))
+    NumberSchema mBounds mm -> AnySchema : (uncurry NumberSchema <$> shrinkValid (mBounds, mm))
+    MapSchema s -> AnySchema : schemaAssertion s : (MapSchema <$> shrinkValid s)
+    ArraySchema ab s -> AnySchema : schemaAssertion s : (uncurry ArraySchema <$> shrinkValid (ab, s))
     ObjectSchema os -> AnySchema : (ObjectSchema <$> shrinkValid os)
     ValueSchema v -> AnySchema : (ValueSchema <$> shrinkValid v)
     AnyOfSchema ss -> case ss of
-      s :| _ -> s : filter isValid (AnyOfSchema <$> shrinkValid ss)
+      s :| _ -> schemaAssertion s : filter isValid (AnyOfSchema <$> shrinkValid ss)
     OneOfSchema ss -> case ss of
-      s :| _ -> s : filter isValid (OneOfSchema <$> shrinkValid ss)
-    CommentSchema k s -> (s :) $ do
-      (k', s') <- shrinkValid (k, s)
-      pure $ CommentSchema k' s'
-    TitleSchema t s -> s : (uncurry TitleSchema <$> shrinkValid (t, s))
-    ExampleSchema e s -> s : (uncurry ExampleSchema <$> shrinkValid (e, s))
+      s :| _ -> schemaAssertion s : filter isValid (OneOfSchema <$> shrinkValid ss)
     RefSchema name -> RefSchema <$> shrinkValid name
-    WithDefSchema name s -> (s :) $ do
-      (name', s') <- shrinkValid (name, s)
-      pure $ WithDefSchema name' s'
   genValid = sized $ \n ->
     if n <= 1
-      then elements [AnySchema, NotSchema AnySchema, NullSchema, BoolSchema]
+      then elements [AnySchema, NotSchema (JSONSchema mempty AnySchema), NullSchema, BoolSchema]
       else
         oneof
-          [ IntegerSchema <$> genValid <*> oneof [pure Nothing, Just . (+ 1) . abs <$> genValid],
+          [ IntegerSchema <$> genValid <*> genValid,
             StringSchema <$> genValid,
-            NumberSchema <$> genValid <*> oneof [pure Nothing, Just <$> choose (-20, 20)],
+            NumberSchema <$> genValid <*> genValid,
             ArraySchema <$> genValid <*> resize (n - 1) genValid,
             MapSchema <$> resize (n - 1) genValid,
             NotSchema <$> resize (n - 1) genValid,
-            (ObjectSchema <$> resize (n - 1) genValid) `suchThat` isValid,
+            ObjectSchema <$> resize (n - 1) genValid,
             ValueSchema <$> genValid,
             do
               (a, b, c) <- genSplit3 (n - 1)
@@ -228,43 +244,33 @@ instance GenValid JSONSchema where
               pure $
                 OneOfSchema $
                   choice1 :| (choice2 : rest),
-            do
-              (a, b) <- genSplit (n - 1)
-              (CommentSchema <$> resize a genValid <*> resize b genValid) `suchThat` isValid,
-            do
-              (a, b) <- genSplit (n - 1)
-              TitleSchema <$> resize a genValid <*> resize b genValid,
-            do
-              (a, b) <- genSplit (n - 1)
-              ExampleSchema <$> resize a genValid <*> resize b genValid,
-            RefSchema <$> genValid,
-            do
-              (a, b) <- genSplit (n - 1)
-              WithDefSchema <$> resize a genValid <*> resize b genValid
+            RefSchema <$> genValid
           ]
 
 instance GenValid ObjectSchema where
   shrinkValid os = case os of
-    ObjectAnySchema -> []
+    ObjectProperties ps -> ObjectProperties . InsOrdHashMap.fromList <$> shrinkValid (InsOrdHashMap.toList ps)
     ObjectAnyOfSchema ne@(s :| _) -> s : (ObjectAnyOfSchema <$> shrinkValid ne)
     ObjectOneOfSchema ne@(s :| _) -> s : (ObjectOneOfSchema <$> shrinkValid ne)
     ObjectAllOfSchema ne@(s :| _) -> s : (ObjectAllOfSchema <$> shrinkValid ne)
-    _ -> shrinkValidStructurallyWithoutExtraFiltering os
-  genValid = oneof [pure ObjectAnySchema, go]
-    where
-      go =
+    ObjectNotSchema s -> s : (ObjectNotSchema <$> shrinkValid s)
+  genValid = sized $ \n ->
+    if n <= 1
+      then pure (ObjectProperties InsOrdHashMap.empty)
+      else
         oneof
-          [ ObjectKeySchema <$> genValid <*> genValid <*> genValid <*> genValid,
-            ObjectAnyOfSchema <$> genValid,
-            ObjectOneOfSchema <$> genValid,
-            ObjectAllOfSchema <$> genValid
+          [ ObjectProperties . InsOrdHashMap.fromList <$> resize (n - 1) genValid,
+            ObjectAnyOfSchema <$> resize (n - 1) genValid,
+            ObjectOneOfSchema <$> resize (n - 1) genValid,
+            ObjectAllOfSchema <$> resize (n - 1) genValid,
+            ObjectNotSchema <$> resize (n - 1) genValid
           ]
 
-instance (GenValid a) => GenValid (Bounds a) where
+instance GenValid PropertySchema where
   genValid = genValidStructurallyWithoutExtraChecking
   shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
 
-instance GenValid KeyRequirement where
+instance (GenValid a) => GenValid (Bounds a) where
   genValid = genValidStructurallyWithoutExtraChecking
   shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
 
@@ -283,9 +289,11 @@ jsonObjectSchemaSpec filePath =
       pureGoldenJSONFile
         ("test_resources/json-object-schema/" <> filePath <> ".json")
         (JSON.toJSON (jsonObjectSchemaViaCodec @a))
+    it "reads back the object schema it outputs" $
+      readsBack (jsonObjectSchemaViaCodec @a)
     it "validates all encoded values" $
       forAllValid $ \(a :: a) ->
-        let schema = ObjectSchema (jsonObjectSchemaViaCodec @a)
+        let schema = jsonObjectSchemaViaCodec @a
             encoded = JSON.Object (toJSONObjectViaCodec a)
          in if validateObjectAccordingTo encoded schema
               then pure ()
@@ -366,8 +374,20 @@ jsonSchemaSpec' ::
 jsonSchemaSpec' = jsonSchemaGoldenSpecVia (codec @a)
 
 jsonSchemaGoldenSpecVia :: ValueCodec input output -> FilePath -> Spec
-jsonSchemaGoldenSpecVia c filePath =
+jsonSchemaGoldenSpecVia c filePath = do
   it "outputs the same schema as before" $
     pureGoldenJSONFile
       ("test_resources/json-schema/" <> filePath <> ".json")
       (JSON.toJSON (jsonSchemaVia c))
+  it "reads back the schema it outputs" $
+    readsBack (jsonSchemaVia c)
+
+-- | Check that a document reads back from its JSON as one with the same JSON.
+--
+-- Its JSON is compared, instead of the document, because the properties of
+-- an 'ObjectAllOfSchema' are written, and read back, as one 'ObjectProperties'.
+readsBack :: forall d. (ToJSON d, FromJSON d) => d -> IO ()
+readsBack document =
+  case JSON.fromJSON (JSON.toJSON document) of
+    JSON.Error err -> expectationFailure err
+    JSON.Success (decoded :: d) -> JSON.toJSON decoded `shouldBe` JSON.toJSON document

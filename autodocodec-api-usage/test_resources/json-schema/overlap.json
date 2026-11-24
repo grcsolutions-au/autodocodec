@@ -11,8 +11,8 @@
                 }
             },
             "required": [
-                "text",
-                "type"
+                "type",
+                "text"
             ],
             "type": "object"
         },
@@ -29,12 +29,13 @@
                 }
             },
             "required": [
-                "int",
-                "type"
+                "type",
+                "int"
             ],
             "type": "object"
         }
     },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "anyOf": [
         {
             "$ref": "#/$defs/A"

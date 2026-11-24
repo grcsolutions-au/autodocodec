@@ -7,7 +7,6 @@
 module Autodocodec.Yaml.SchemaSpec (spec) where
 
 import Autodocodec
-import Autodocodec.Schema (jsonObjectSchemaViaCodec, jsonSchemaViaCodec)
 import Autodocodec.Usage
 import Autodocodec.Yaml
 import qualified Data.Aeson as JSON
@@ -112,47 +111,6 @@ spec = do
       renderPlainSchemaVia (realCodec FloatingTypeDouble (NonFiniteOptions True False) emptyBounds)
         `shouldBe` renderPlainSchemaVia (disjointEitherCodec doubleCodec (literalTextCodec "NaN"))
 
-  describe "jsonSchemaChunks" $ do
-    it "shows the bounds of an integer, but not its size" $
-      renderChunksText WithoutColours (jsonSchemaChunks (jsonSchemaViaCodec @Int8))
-        `shouldBe` "<integer> # between -128 and 127\n"
-    -- These have no integers, numbers or times, which only the codec can say more about.
-    sameAsJSONSchemaSpec @Bool
-    sameAsJSONSchemaSpec @(Either Void Bool)
-    sameAsJSONSchemaSpec @Ordering
-    sameAsJSONSchemaSpec @Char
-    sameAsJSONSchemaSpec @StringWithBounds
-    sameAsJSONSchemaSpec @Scientific
-    sameAsJSONSchemaSpec @JSON.Value
-    sameAsJSONSchemaSpec @Integer
-    sameAsJSONSchemaSpec @(Maybe Text)
-    sameAsJSONSchemaSpec @(Either (Either Bool Scientific) Text)
-    sameAsJSONSchemaSpec @(NonEmpty Text)
-    sameAsJSONSchemaSpec @(Map Text Text)
-    sameAsJSONSchemaSpec @Fruit
-    sameAsJSONSchemaSpec @Shape
-    sameAsJSONSchemaSpec @MutuallyRecursiveA
-    sameAsJSONSchemaSpec @VeryComment
-    sameAsJSONSchemaSpec @LegacyValue
-    sameAsJSONSchemaSpec @Ainur
-    sameAsJSONSchemaSpec @MultilineDefault
-    sameObjectAsJSONSchemaSpec @CommentedFields
-    sameObjectAsJSONSchemaSpec @OptionalFields
-
--- | Rendering the codec and rendering its 'JSONSchema' give the same schema.
-sameAsJSONSchemaSpec :: forall a. (Typeable a, HasCodec a) => Spec
-sameAsJSONSchemaSpec =
-  it ("renders the same schema from the codec and its JSONSchema for " <> nameOf @a) $
-    renderChunksText With24BitColours (jsonSchemaChunks (jsonSchemaViaCodec @a))
-      `shouldBe` renderColouredSchemaViaCodec @a
-
--- | Like 'sameAsJSONSchemaSpec', for an object codec.
-sameObjectAsJSONSchemaSpec :: forall a. (Typeable a, HasObjectCodec a) => Spec
-sameObjectAsJSONSchemaSpec =
-  it ("renders the same object schema from the codec and its JSONSchema for " <> nameOf @a) $
-    renderChunksText With24BitColours (jsonObjectSchemaChunks (jsonObjectSchemaViaCodec @a))
-      `shouldBe` renderColouredObjectSchemaViaCodec @a
-
 yamlSchemaSpec ::
   forall a.
   ( Typeable a,
@@ -175,6 +133,9 @@ yamlSchemaSpecVia c filePath = do
       (renderPlainSchemaVia c)
   it ("renders the schema's chunks in colour for " <> nameOf @a) $
     renderColouredSchemaVia c `shouldBe` renderChunksText With24BitColours (schemaChunksVia c)
+  it ("renders the schema's lines as its chunks for " <> nameOf @a) $
+    renderChunksText With24BitColours (unlinesChunks (schemaChunkLinesVia c))
+      `shouldBe` renderChunksText With24BitColours (schemaChunksVia c)
 
 yamlObjectSchemaSpec ::
   forall a.

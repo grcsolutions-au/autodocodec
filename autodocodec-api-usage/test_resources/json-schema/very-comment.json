@@ -1,4 +1,5 @@
 {
     "$comment": "This is the outermost outer comment\non multiple lines\nbecause we can.\n\nThis is the middle outer comment\nThis is the innermost outer comment\nThis is the inner comment",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "null"
 }

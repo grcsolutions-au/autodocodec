@@ -1,5 +1,8 @@
 # Changelog
 ## Unreleased
+### Added
+* `schemaChunkLinesVia`, the lines of `schemaChunksVia`, so that they can be
+  indented or put after something else on the first line.
 ### Changed
 * A `VoidCodec`, like that of `Void`, is shown as `<nothing>` in schemas.
 * A `Double` or `Float` that isn't finite is encoded as the string `NaN`,
@@ -27,13 +30,14 @@
 * The definitions of a codec's named schemas, `def: Example`, are shown after
   the schema, instead of where they are first used, and the schema refers to
   them with `ref:`.
-* `jsonSchemaChunkLines` shows the schema of a `WithDefSchema` before its
-  definitions, as the schemas of a codec do.
-* `jsonSchemaChunks`, `jsonObjectSchemaChunks`, `jsonSchemaChunkLines` and
-  `jsonObjectSchemaChunkLines` no longer show the size of an integer type,
-  which a `JSONSchema` doesn't have, but show its bounds.
 * The choices of a `discriminatedUnionCodec` are in the order of their
   discriminator values, instead of the order of a `HashMap`.
+* `autodocodec-schema` is no longer a dependency.
+### Removed
+* `jsonSchemaChunks`, `jsonObjectSchemaChunks`, `jsonSchemaChunkLines` and
+  `jsonObjectSchemaChunkLines`, which rendered a `JSONSchema`.  Render the
+  codec instead, with `schemaChunksVia`, `schemaChunkLinesVia` or
+  `objectSchemaChunksVia`, which show more of it.
 
 ## [0.4.0.3] - 2026-07-14
 

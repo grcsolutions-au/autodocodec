@@ -1,4 +1,5 @@
 {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "maximum": 32767,
     "minimum": -32768,
     "type": "integer"

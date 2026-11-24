@@ -1,4 +1,5 @@
 {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "oneOf": [
         {
             "properties": {
@@ -15,9 +16,9 @@
                 }
             },
             "required": [
-                "type",
+                "text",
                 "int",
-                "text"
+                "type"
             ],
             "type": "object"
         },
@@ -33,8 +34,8 @@
                 }
             },
             "required": [
-                "type",
-                "int"
+                "int",
+                "type"
             ],
             "type": "object"
         },
@@ -48,8 +49,8 @@
                 }
             },
             "required": [
-                "type",
-                "text"
+                "text",
+                "type"
             ],
             "type": "object"
         }

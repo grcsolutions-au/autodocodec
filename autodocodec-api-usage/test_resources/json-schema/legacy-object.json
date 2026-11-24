@@ -170,5 +170,6 @@
             "type": "object"
         }
     },
-    "$ref": "#/$defs/LegacyObject"
+    "$ref": "#/$defs/LegacyObject",
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

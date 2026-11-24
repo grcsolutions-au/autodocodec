@@ -7,5 +7,6 @@
             "type": "string"
         }
     },
-    "$ref": "#/$defs/Day"
+    "$ref": "#/$defs/Day",
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
 }

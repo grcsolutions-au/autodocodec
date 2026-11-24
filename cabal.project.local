@@ -1,0 +1,13 @@
+-- Temporary and local, not to be committed: build the test suite against
+-- the local opt-env-conf, with what it needs.
+packages:
+  ../opt-env-conf/opt-env-conf/opt-env-conf.cabal
+  ../path/path/path.cabal
+  ../path-io/path-io.cabal
+
+-- sydtest's master, which builds against opt-env-conf 0.17's confWith'.
+source-repository-package
+  type: git
+  location: https://github.com/NorfairKing/sydtest
+  tag: f8b054ac5503d55ddcd4bab98998ac1d40086f0c
+  subdir: sydtest

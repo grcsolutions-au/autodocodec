@@ -1,4 +1,67 @@
 {
+    "$defs": {
+        "Expression": {
+            "oneOf": [
+                {
+                    "properties": {
+                        "type": {
+                            "const": "literal"
+                        },
+                        "value": {
+                            "maximum": 9223372036854775807,
+                            "minimum": -9223372036854775808,
+                            "type": "integer"
+                        }
+                    },
+                    "required": [
+                        "value",
+                        "type"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "properties": {
+                        "left": {
+                            "$ref": "#/$defs/Expression"
+                        },
+                        "right": {
+                            "$ref": "#/$defs/Expression"
+                        },
+                        "type": {
+                            "const": "product"
+                        }
+                    },
+                    "required": [
+                        "left",
+                        "right",
+                        "type"
+                    ],
+                    "type": "object"
+                },
+                {
+                    "properties": {
+                        "left": {
+                            "$ref": "#/$defs/Expression"
+                        },
+                        "right": {
+                            "$ref": "#/$defs/Expression"
+                        },
+                        "type": {
+                            "const": "sum"
+                        }
+                    },
+                    "required": [
+                        "left",
+                        "right",
+                        "type"
+                    ],
+                    "type": "object"
+                }
+            ],
+            "type": "object"
+        }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
     "oneOf": [
         {
             "properties": {
@@ -12,76 +75,14 @@
                 }
             },
             "required": [
-                "type",
-                "value"
+                "value",
+                "type"
             ],
             "type": "object"
         },
         {
             "properties": {
                 "left": {
-                    "$defs": {
-                        "Expression": {
-                            "oneOf": [
-                                {
-                                    "properties": {
-                                        "type": {
-                                            "const": "literal"
-                                        },
-                                        "value": {
-                                            "maximum": 9223372036854775807,
-                                            "minimum": -9223372036854775808,
-                                            "type": "integer"
-                                        }
-                                    },
-                                    "required": [
-                                        "type",
-                                        "value"
-                                    ],
-                                    "type": "object"
-                                },
-                                {
-                                    "properties": {
-                                        "left": {
-                                            "$ref": "#/$defs/Expression"
-                                        },
-                                        "right": {
-                                            "$ref": "#/$defs/Expression"
-                                        },
-                                        "type": {
-                                            "const": "product"
-                                        }
-                                    },
-                                    "required": [
-                                        "type",
-                                        "right",
-                                        "left"
-                                    ],
-                                    "type": "object"
-                                },
-                                {
-                                    "properties": {
-                                        "left": {
-                                            "$ref": "#/$defs/Expression"
-                                        },
-                                        "right": {
-                                            "$ref": "#/$defs/Expression"
-                                        },
-                                        "type": {
-                                            "const": "sum"
-                                        }
-                                    },
-                                    "required": [
-                                        "type",
-                                        "right",
-                                        "left"
-                                    ],
-                                    "type": "object"
-                                }
-                            ],
-                            "type": "object"
-                        }
-                    },
                     "$ref": "#/$defs/Expression"
                 },
                 "right": {
@@ -92,9 +93,9 @@
                 }
             },
             "required": [
-                "type",
+                "left",
                 "right",
-                "left"
+                "type"
             ],
             "type": "object"
         },
@@ -111,9 +112,9 @@
                 }
             },
             "required": [
-                "type",
+                "left",
                 "right",
-                "left"
+                "type"
             ],
             "type": "object"
         }

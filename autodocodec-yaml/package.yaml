@@ -27,7 +27,6 @@ library:
   source-dirs: src
   dependencies:
   - autodocodec >= 0.6.0.0
-  - autodocodec-schema >=0.2.0.2
   - bytestring
   - containers
   - libyaml

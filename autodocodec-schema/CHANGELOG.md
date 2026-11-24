@@ -1,47 +1,74 @@
 # Changelog
 ## Unreleased
 ### Changed
-* `NotSchema`, the `not` keyword: a schema that matches the values its
-  subschema doesn't.  A `VoidCodec`, like that of `Void`, is documented as
-  `NotSchema AnySchema`, `{"not": {}}`, which matches no value.
-  This is a breaking change for code that matches on every `JSONSchema`.
-* `ArraySchema` now holds the `ArrayBounds` of the array as well as the schema
-  of its items.
-  This is a breaking change.
-* Array schemas now have `minItems` and `maxItems`, and integer and number
-  schemas have `multipleOf`.
-  They are output, parsed, and checked by `validateAccordingTo`.
-  This is a breaking change: `IntegerSchema` has a new `Maybe Integer` field,
-  the number it must be a multiple of, and `NumberSchema` a new `Maybe Int`
-  field, the power of ten it must be a multiple of.
-  The `multipleOf` of an integer schema must be an integer, and that of a
-  number schema a power of ten, like `0.01` or `10`: parsing a schema with
-  another one fails.
-* `validateAccordingTo` now rejects a number that isn't an integer, like
-  `1.5`, for an integer schema.
-* `jsonSchemaVia` and `jsonObjectSchemaVia` are now made from
-  `documentCodec` and `documentObjectCodec` from `autodocodec`.
-* A named object or time type, like `Example` or `Day`, is now a definition,
-  `$defs` and `$ref`, as a `named` codec is.  Its name used to be a
-  `$comment`.  A codec's `Label` isn't documentation any more.
-* The title and example of a field are output on the field's property.
-* `jsonSchemaVia` puts every definition in one `$defs` at the root of the
-  schema, instead of next to the first use of each one.
-  `jsonObjectSchemaVia` still puts them next to their first use, because an
-  `ObjectSchema` has no `$defs`.
+* `JSONSchema` is redesigned so that it can only hold schemas that are valid
+  JSON Schema.  This is a breaking change.
+  * `jsonSchemaVia` and `jsonSchemaViaCodec` return a
+    `JSONSchemaDocument JSONSchema`, and `jsonObjectSchemaVia` and
+    `jsonObjectSchemaViaCodec` a `JSONSchemaDocument ObjectSchema`.  A
+    document has the root schema and every definition, in one `$defs` at the
+    root.  It is written with `"$schema"` set to the 2020-12 draft.
+  * A `JSONSchema` is a record of its `Annotations` (`$comment`, `title`,
+    `examples` and `default`) and its `Assertion`, which says which values
+    are valid.
+  * The names of definitions are `DefinitionName`s.  Their `$ref` is escaped
+    as a JSON Pointer and for a URI fragment, so any name can be referred to.
+  * The `multipleOf` of an integer or number schema is a `MultipleOf`, a
+    positive number made with `multipleOf`.  Any positive number is
+    supported, as JSON Schema allows.
+  * An `ObjectSchema` of properties is an `ObjectProperties`, with a
+    `PropertySchema` for each property, in the order of the codec.  Several
+    of them are written as one schema, unless a name is in more than one:
+    then they are an `allOf`.
+  * `validateAccordingTo` and `validateObjectAccordingTo` take a document,
+    and look up references in its definitions.
+
+  | Before | After |
+  | --- | --- |
+  | `JSONSchema` constructors, like `StringSchema b` | `JSONSchema annotations (StringSchema b)`, with the constructor in `Assertion` |
+  | `CommentSchema c s` | `annotationComment = Just c` |
+  | `WithDefSchema defs s` | `JSONSchemaDocument defs s` |
+  | `RefSchema name` | `RefSchema (DefinitionName name)` |
+  | `IntegerSchema b` | `IntegerSchema b mMultipleOf` |
+  | `NumberSchema b` | `NumberSchema b mMultipleOf` |
+  | `ArraySchema s` | `ArraySchema arrayBounds s` |
+  | `ObjectKeySchema k Required s mDoc` | `ObjectProperties` with `PropertySchema True s` for `k`, and the doc as its `annotationComment` |
+  | `ObjectKeySchema k (Optional mDefault) s mDoc` | `ObjectProperties` with `PropertySchema False s` for `k`, and the default as its `annotationDefault` |
+  | `ObjectAnySchema` | `ObjectProperties mempty` |
+  | `KeyRequirement` | `propertyRequired` |
+
+* The default value of an optional key is output as the `default` of its
+  property.
+* Reading a schema from JSON is strict: after the annotations, the other keys
+  must be those of exactly one `Assertion`, or it fails and names the keys it
+  doesn't support.
+* A `VoidCodec`, like that of `Void`, is documented as `{"not": {}}`, which
+  matches no value.
+* Array schemas have `minItems` and `maxItems`, and integer and number
+  schemas have `multipleOf`.  They are output, parsed, and checked by
+  `validateAccordingTo`.
+* `validateAccordingTo` rejects a number that isn't an integer, like `1.5`,
+  for an integer schema.
+* `jsonSchemaVia` and `jsonObjectSchemaVia` are made from `documentCodec` and
+  `documentObjectCodec` from `autodocodec`.
+* A named object or time type, like `Example` or `Day`, is a definition, as a
+  `named` codec is.  Its name used to be a `$comment`.  A codec's `Label`
+  isn't documentation any more.
+* The titles and examples of a codec's `Docs` are output as `title` and
+  `examples`, and those of a field on the field's property.
+* The `required` properties are in the order of the codec, instead of the
+  reverse.
 * The choices of a `discriminatedUnionCodec` are in the order of their
   discriminator values, instead of the order of a `HashMap`.
-* Parsing an integer schema with a `multipleOf` of `0` fails, and an
-  `IntegerSchema` with one isn't valid: JSON Schema requires a `multipleOf`
-  greater than `0`.
 ### Added
-* `TitleSchema` and `ExampleSchema`, for the titles and examples of a codec's
-  `Docs`.
-  They are output as `title` and a one-element `examples`, and parsed back,
-  keeping only the first example.
-  They are annotations, so `validateAccordingTo` doesn't check them.
-  Code that matches on every `JSONSchema` constructor needs cases for them.
-
+* `NotSchema` and `ObjectNotSchema`, the `not` keyword.
+* `JSONSchemaDocument`, `DefinitionName`, `Annotations`, `Assertion`,
+  `MultipleOf`, `multipleOf`, `unMultipleOf` and `PropertySchema`.
+### Removed
+* `CommentSchema`, `WithDefSchema`, `ObjectKeySchema`, `ObjectAnySchema` and `KeyRequirement`: see the table
+  above.
+* The `Ord` instances of `JSONSchema` and `ObjectSchema`.
+* The dependency on `unordered-containers`.
 ## [0.2.0.2] - 2026-07-14
 
 ### Changed
