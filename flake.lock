@@ -131,16 +131,48 @@
     "opt-env-conf": {
       "flake": false,
       "locked": {
-        "lastModified": 1794770328,
-        "narHash": "sha256-kTXJn1Gd/oe0vMm7UCtmA7EJv16xPQ3Y3SMY2vEBMAY=",
-        "owner": "NorfairKing",
+        "lastModified": 1795562215,
+        "narHash": "sha256-yXzXWQJBdSpQZr41E64PQzDL5RIGD8Bjrv+DoBHgDng=",
+        "owner": "grcsolutions-au",
         "repo": "opt-env-conf",
-        "rev": "4d0291f9ed20f07b09569f09dcdf6bb95467a9f6",
+        "rev": "d985ca4f05a132b72a9efe03cae50b2d531fcc82",
         "type": "github"
       },
       "original": {
-        "owner": "NorfairKing",
+        "owner": "grcsolutions-au",
         "repo": "opt-env-conf",
+        "type": "github"
+      }
+    },
+    "path": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1782723490,
+        "narHash": "sha256-G6nW7ts1YNYDbT5IiKvmR9JbBkHAtIwx50WI9QxYDCI=",
+        "owner": "grcsolutions-au",
+        "repo": "path",
+        "rev": "a4f11a0fb1ea1f28779e311b46ad9f7173de9537",
+        "type": "github"
+      },
+      "original": {
+        "owner": "grcsolutions-au",
+        "repo": "path",
+        "type": "github"
+      }
+    },
+    "path-io": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1782355985,
+        "narHash": "sha256-twO6sHAwU6ErACmZO7ZQGHSa+IWKJr6wi2bOa/hJWuE=",
+        "owner": "grcsolutions-au",
+        "repo": "path-io",
+        "rev": "39fc0b978727a1a4eb88fe38684c32959166a602",
+        "type": "github"
+      },
+      "original": {
+        "owner": "grcsolutions-au",
+        "repo": "path-io",
         "type": "github"
       }
     },
@@ -207,6 +239,8 @@
         "nixpkgs": "nixpkgs",
         "nixpkgs-25_11": "nixpkgs-25_11",
         "opt-env-conf": "opt-env-conf",
+        "path": "path",
+        "path-io": "path-io",
         "pre-commit-hooks": "pre-commit-hooks",
         "release-to-hackage": "release-to-hackage",
         "safe-coloured-text": "safe-coloured-text",
@@ -234,11 +268,11 @@
     "sydtest": {
       "flake": false,
       "locked": {
-        "lastModified": 1790881424,
-        "narHash": "sha256-jHWIDIaFeA9ZZT6cw5RFcTY4cnX9mAFG9kadGq9bQKI=",
+        "lastModified": 1795000374,
+        "narHash": "sha256-tuRUqWR/H/lXqtcfjPGpFB41OwAOdcfCWvwdOz25gao=",
         "owner": "NorfairKing",
         "repo": "sydtest",
-        "rev": "cb4b4046f2c92deaff5470519b1fb3be5a9755f6",
+        "rev": "755b4552b01b45b69e6228c001a82a3cdf0960c2",
         "type": "github"
       },
       "original": {

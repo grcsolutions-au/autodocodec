@@ -26,7 +26,7 @@ let
       ];
       # Turn off tests for anything but the current GHC's because different
       # versions make for different outputs sometimes.
-      doCheck = self.ghc.version == "9.8.4";
+      doCheck = versions.majorMinor self.ghc.version == "9.10";
     }));
 
   autodocodecPackages = {
@@ -56,4 +56,14 @@ in
     if super.openapi3.meta.broken
     then dontCheck (unmarkBroken super.openapi3)
     else super.openapi3;
+
+  # The patched path-io from opt-env-conf's overrides needs temporary-ospath,
+  # which older nixpkgs, like 25.11, don't have.
+  temporary-ospath = super.temporary-ospath or (self.callHackageDirect
+    {
+      pkg = "temporary-ospath";
+      ver = "1.3";
+      sha256 = "0bb5pjiz83a2cj02g2kmnq2k3jyp7hiainy7iknyi9ncdgs7hrxk";
+    }
+    { });
 } // autodocodecPackages

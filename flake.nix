@@ -18,8 +18,13 @@
     fast-myers-diff.flake = false;
     sydtest.url = "github:NorfairKing/sydtest";
     sydtest.flake = false;
-    opt-env-conf.url = "github:NorfairKing/opt-env-conf";
+    opt-env-conf.url = "github:grcsolutions-au/opt-env-conf";
     opt-env-conf.flake = false;
+    # The patched path and path-io that opt-env-conf's overrides need.
+    path.url = "github:grcsolutions-au/path";
+    path.flake = false;
+    path-io.url = "github:grcsolutions-au/path-io";
+    path-io.flake = false;
     release-to-hackage.url = "github:NorfairKing/release-to-hackage";
   };
 
@@ -34,6 +39,8 @@
     , fast-myers-diff
     , sydtest
     , opt-env-conf
+    , path
+    , path-io
     , release-to-hackage
     }:
     let
@@ -52,7 +59,7 @@
           (pkgs.callPackage (safe-coloured-text + "/nix/overrides.nix") { })
           (pkgs.callPackage (sydtest + "/nix/overrides.nix") { })
           (pkgs.callPackage (validity + "/nix/overrides.nix") { })
-          (pkgs.callPackage (opt-env-conf + "/nix/overrides.nix") { })
+          (pkgs.callPackage (opt-env-conf + "/nix/overrides.nix") { inherit path; pathIo = path-io; })
           self.overrides.${system}
         ]
       );
@@ -62,6 +69,7 @@
       overrides.${system} = pkgs.callPackage ./nix/overrides.nix { };
       overlays.${system} = import ./nix/overlay.nix;
       packages.${system} = haskellPackages.autodocodecPackages // {
+        ajv-cli = pkgs.callPackage ./nix/ajv-cli { };
         release-to-hackage = release-to-hackage.lib.${system}.makeHackageRelease {
           packages = removeAttrs haskellPackages.autodocodecPackages [
             "autodocodec-api-usage"
@@ -81,6 +89,9 @@
           release = haskellPackages.autodocodecRelease;
           expression-check = pkgs.callPackage ./nix/expression-check.nix { };
           unset-options-check = pkgs.callPackage ./nix/unset-options-check.nix { };
+          json-schema-metaschema-check = pkgs.callPackage ./nix/json-schema-metaschema-check.nix {
+            inherit (self.packages.${system}) ajv-cli;
+          };
           weeder-check = pkgs.weeder-nix.makeWeederCheck {
             weederToml = ./weeder.toml;
             inherit haskellPackages;
@@ -114,6 +125,11 @@
       devShells.${system}.default = haskellPackages.shellFor {
         name = "autodocodec-shell";
         packages = p: builtins.attrValues p.autodocodecPackages;
+        # doctest is always in the shell, even if doCheck falls out of date
+        # with the GHC version, so that it uses nixpkgs' ghc-paths, which
+        # finds GHC through NIX_GHC, instead of one that cabal builds with the
+        # store path of GHC in it.
+        extraDependencies = p: { libraryHaskellDepends = [ p.doctest ]; };
         withHoogle = true;
         doBenchmark = true;
         buildInputs = with pkgs; [
