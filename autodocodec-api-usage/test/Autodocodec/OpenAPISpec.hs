@@ -166,7 +166,7 @@ spec = do
     openAPIToSchemaEquivalenceSpec @Scientific
     openAPINamedSchemaEquivalenceSpecVia doubleCodec
     openAPINamedSchemaEquivalenceSpecVia floatCodec
-    -- Matching this needs changes to how 'HashMapCodec' is named and rendered.
+    -- Matching this needs changes to how 'KeyValueCodec' is named and rendered.
     xdescribe "doesn't hold: codec is unnamed, has additionalProperties and no description" $
       openAPIToSchemaEquivalenceSpec @JSON.Object
     openAPIToSchemaEquivalenceSpec @Int

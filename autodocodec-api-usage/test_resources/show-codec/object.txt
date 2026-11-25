@@ -1,1 +1,1 @@
-BimapCodec _ _ (MapCodec Nothing ValueCodec)
+BimapCodec _ _ (KeyValueCodec Nothing ValueCodec KeyValueTypeMap)

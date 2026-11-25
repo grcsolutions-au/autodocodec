@@ -57,7 +57,6 @@ import qualified Data.HashMap.Strict as HashMap
 import Data.List (intercalate)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NonEmpty
-import qualified Data.Map.Strict as Map
 import Data.Maybe (maybeToList)
 import Data.Scientific as Scientific
 import Data.Set (Set)
@@ -139,35 +138,14 @@ goV' value = \case
           withUnrecognisedKeys o $
             goO o oc
         _ -> exactError $ ExactParseErrorTypeMismatch "an object" value
-  HashMapCodec _ mname c ->
+  KeyValueCodec _ mname c t ->
     withNamed mname $ case value of
       JSON.Object o ->
         coerce $
           withUnrecognisedKeys o $
             -- TODO warn on duplicate keys that may come from the key being
-            -- parsed and then erased in HashMap.fromList.
-            HashMap.fromList
-              <$> mapM
-                ( \(key, val) ->
-                    (,)
-                      <$> ( do
-                              recogniseKey key
-                              liftValueParser $ exactParseKey key
-                          )
-                      <*> withContext
-                        (ExactParseContextPieceKey key Nothing)
-                        (liftValueParser (goV val c))
-                )
-                (Compat.toList o)
-      _ -> exactError $ ExactParseErrorTypeMismatch "an object" value
-  MapCodec _ mname c ->
-    withNamed mname $ case value of
-      JSON.Object o ->
-        coerce $
-          withUnrecognisedKeys o $
-            -- TODO warn on duplicate keys that may come from the key being
-            -- parsed and then erased in Map.fromList.
-            Map.fromList
+            -- parsed and then erased in keyValueTypeFromList.
+            keyValueTypeFromList t
               <$> mapM
                 ( \(key, val) ->
                     (,)
@@ -427,8 +405,7 @@ codecLabel = \case
   PrimitiveCodec _ ml _ -> ml
   ArrayOfCodec _ ml _ _ -> ml
   ObjectOfCodec _ ml _ -> ml
-  HashMapCodec _ ml _ -> ml
-  MapCodec _ ml _ -> ml
+  KeyValueCodec _ ml _ _ -> ml
   BimapCodec _ _ c -> codecLabel c
   _ -> Nothing
 

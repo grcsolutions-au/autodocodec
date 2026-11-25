@@ -45,8 +45,7 @@ toYamlVia = flip go
       VoidCodec _ -> absurd (coerce a :: Void)
       ArrayOfCodec _ _ _ c -> Yaml.array (map (`go` c) (V.toList (coerce a :: Vector _)))
       ObjectOfCodec _ _ oc -> Yaml.mapping (goObject a oc)
-      c@(HashMapCodec {}) -> go (toJSONVia c a) valueCodec -- This may be optimisable?
-      c@(MapCodec {}) -> go (toJSONVia c a) valueCodec -- This may be optimisable?
+      c@(KeyValueCodec {}) -> go (toJSONVia c a) valueCodec -- This may be optimisable?
       ValueCodec _ -> yamlValue (coerce a :: JSON.Value)
       EqCodec _ value c -> go value c
       BimapCodec _ g c -> go (g a) c

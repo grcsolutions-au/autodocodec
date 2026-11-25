@@ -75,8 +75,7 @@ valueCodecNixOptionTypeWithin within = fmap simplifyOptionType . go
         PrimitiveTypeNumber nt -> numberTypeNixType nt -- TODO bounds?
         -- An enum of no values: Nix accepts no value for it.
       VoidCodec _ -> Just (OptionTypeEnum [])
-      HashMapCodec _ _ c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
-      MapCodec _ _ c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
+      KeyValueCodec _ _ c _ -> Just $ OptionTypeAttrsOf $ mTyp $ go c
       ValueCodec _ -> Just (OptionTypeSimple "lib.types.unspecified")
       ArrayOfCodec _ _ _ c -> Just $ OptionTypeListOf $ mTyp $ go c
       ObjectOfCodec _ _ oc -> Just $ OptionTypeSubmodule $ objectCodecNixOptionsWithin within oc

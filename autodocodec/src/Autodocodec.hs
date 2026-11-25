@@ -150,6 +150,11 @@ module Autodocodec
     keyValueToEncode,
     keyValueToDecode,
 
+    -- *** Key-value types
+    KeyValueType (..),
+    withKeyValueType,
+    keyValueTypeFromList,
+
     -- *** Array bounds
     ArrayBounds,
     checkArrayBounds,

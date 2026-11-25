@@ -161,7 +161,7 @@ spec = do
       JSON.parseEither (parseJSONVia (PrimitiveCodec mempty (Just "Nothing") PrimitiveTypeNull :: JSONCodec ())) (JSON.Number 5)
         `shouldBe` Left "Error in $: parsing Nothing failed, expected Null, but encountered Number"
     it "puts the label of a map codec in its error" $
-      JSON.parseEither (parseJSONVia (HashMapCodec mempty (Just "Scores") (codec @Int) :: JSONCodec (HashMap Text Int))) (JSON.String "x")
+      JSON.parseEither (parseJSONVia (KeyValueCodec mempty (Just "Scores") (codec @Int) KeyValueTypeHashMap :: JSONCodec (HashMap Text Int))) (JSON.String "x")
         `shouldBe` Left "Error in $: parsing Scores failed, expected Object, but encountered String"
 
   describe "unsafeCodecViaAesonString" $ do

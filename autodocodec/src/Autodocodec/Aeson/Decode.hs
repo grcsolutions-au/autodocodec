@@ -25,9 +25,7 @@ import Control.Monad
 import Data.Aeson as JSON
 import Data.Aeson.Types as JSON
 import Data.Coerce (coerce)
-import Data.HashMap.Strict (HashMap)
 import qualified Data.HashMap.Strict as HashMap
-import Data.Map (Map)
 import Data.Scientific as Scientific
 import qualified Data.Text as T
 import Data.Vector (Vector)
@@ -82,8 +80,7 @@ parseJSONContextVia codec_ context_ =
             Just name -> withObject (T.unpack (unLabel name)) f value
         )
           (\object_ -> (`go` c) (object_ :: JSON.Object))
-      HashMapCodec _ ml c -> withObjectLabel ml value $ coerce (Compat.liftParseJSON (`go` c) (`go` listCodec c) value :: JSON.Parser (HashMap _ _))
-      MapCodec _ ml c -> withObjectLabel ml value $ coerce (Compat.liftParseJSON (`go` c) (`go` listCodec c) value :: JSON.Parser (Map _ _))
+      KeyValueCodec _ ml c t -> withObjectLabel ml value $ coerce (parseKeyValues t (`go` c) (`go` listCodec c) value)
       ValueCodec _ -> pure $ coerce value
       EqCodec _ expected c -> do
         actual <- go value c
@@ -136,6 +133,11 @@ withLabel :: Maybe Label -> JSON.Parser a -> JSON.Parser a
 withLabel = \case
   Nothing -> id
   Just l -> prependFailure ("parsing " <> T.unpack (unLabel l) <> " failed, ")
+
+-- | Parse the container that a 'KeyValueType' stands for, with aeson's
+-- instance for it.
+parseKeyValues :: (JSON.FromJSONKey k, JSON.ToJSONKey k) => KeyValueType f k -> (JSON.Value -> JSON.Parser v) -> (JSON.Value -> JSON.Parser [v]) -> JSON.Value -> JSON.Parser (f k v)
+parseKeyValues t = withKeyValueType t Compat.liftParseJSON
 
 -- | Check that a value is an object, with the label in the message, before parsing it.
 --

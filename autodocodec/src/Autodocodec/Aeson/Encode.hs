@@ -25,8 +25,6 @@ import Data.Aeson (toJSON)
 import qualified Data.Aeson as JSON
 import qualified Data.Aeson.Encoding as JSON
 import Data.Coerce (Coercible, coerce)
-import Data.HashMap.Strict (HashMap)
-import Data.Map (Map)
 import Data.Vector (Vector)
 import qualified Data.Vector as V
 import Data.Void (Void, absurd)
@@ -67,8 +65,7 @@ toJSONVia = flip go
       VoidCodec _ -> absurd (coerce a :: Void)
       ArrayOfCodec _ _ _ c -> toJSON (fmap (`go` c) (coerce a :: Vector _))
       ObjectOfCodec _ _ oc -> JSON.Object (toJSONObjectVia oc a)
-      HashMapCodec _ _ c -> Compat.liftToJSON (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
-      MapCodec _ _ c -> Compat.liftToJSON (`go` c) (`go` listCodec c) (coerce a :: Map _ _)
+      KeyValueCodec _ _ c t -> keyValuesToJSON t (`go` c) (`go` listCodec c) (coerce a)
       ValueCodec _ -> (coerce a :: JSON.Value)
       EqCodec _ value c -> go value c
       BimapCodec _ g c -> go (g a) c
@@ -76,6 +73,15 @@ toJSONVia = flip go
         Left a1 -> go a1 c1
         Right a2 -> go a2 c2
       ReferenceCodec _ c -> go a c
+
+-- | Encode the container that a 'KeyValueType' stands for, with aeson's
+-- instance for it.
+keyValuesToJSON :: (JSON.FromJSONKey k, JSON.ToJSONKey k) => KeyValueType f k -> (v -> JSON.Value) -> ([v] -> JSON.Value) -> f k v -> JSON.Value
+keyValuesToJSON t = withKeyValueType t Compat.liftToJSON
+
+-- | Like 'keyValuesToJSON', for 'JSON.Encoding'.
+keyValuesToEncoding :: (JSON.FromJSONKey k, JSON.ToJSONKey k) => KeyValueType f k -> (v -> JSON.Encoding) -> ([v] -> JSON.Encoding) -> f k v -> JSON.Encoding
+keyValuesToEncoding t = withKeyValueType t Compat.liftToEncoding
 
 -- | Implement 'JSON.toEncoding' via a type's codec.
 toEncodingViaCodec :: (HasCodec a) => a -> JSON.Encoding
@@ -111,8 +117,7 @@ toEncodingVia = flip go
       VoidCodec _ -> absurd (coerce a :: Void)
       ArrayOfCodec _ _ _ c -> JSON.list (`go` c) (V.toList (coerce a :: Vector _))
       ObjectOfCodec _ _ oc -> JSON.pairs (toSeriesVia oc a)
-      HashMapCodec _ _ c -> Compat.liftToEncoding (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
-      MapCodec _ _ c -> Compat.liftToEncoding (`go` c) (`go` listCodec c) (coerce a :: Map _ _)
+      KeyValueCodec _ _ c t -> keyValuesToEncoding t (`go` c) (`go` listCodec c) (coerce a)
       ValueCodec _ -> JSON.value (coerce a :: JSON.Value)
       EqCodec _ value c -> go value c
       BimapCodec _ g c -> go (g a) c

@@ -88,7 +88,7 @@ data DocShape
     DocAny
   | -- | 'ArrayOfCodec', with its items
     DocArray ArrayBounds DocValue
-  | -- | 'HashMapCodec' and 'MapCodec', with their values
+  | -- | 'KeyValueCodec', with its values
     DocMap DocValue
   | -- | 'ObjectOfCodec'
     DocObjectOf DocObject
@@ -321,8 +321,7 @@ goValue c0 = case c0 of
         -- Only an array without items.
         _ -> pure $ DocInline (encoded ds) (DocLiteral (JSON.Array mempty))
   ObjectOfCodec ds _ oc -> DocInline (encoded ds) . DocObjectOf <$> goObject oc
-  HashMapCodec ds _ c -> goMap (encoded ds) c
-  MapCodec ds _ c -> goMap (encoded ds) c
+  KeyValueCodec ds _ c _ -> goMap (encoded ds) c
   ValueCodec ds -> pure $ DocInline (encoded ds) DocAny
   EqCodec ds value c -> pure $ DocInline (encoded ds) (DocLiteral (toJSONVia c value))
   EitherCodec ud u c1 c2 -> do
@@ -384,8 +383,7 @@ codecDocs c =
     VoidCodec ds -> ds
     ArrayOfCodec ds _ _ _ -> ds
     ObjectOfCodec ds _ _ -> ds
-    HashMapCodec ds _ _ -> ds
-    MapCodec ds _ _ -> ds
+    KeyValueCodec ds _ _ _ -> ds
     ValueCodec ds -> ds
     EqCodec ds _ _ -> ds
     EitherCodec ud _ _ _ -> unionDocs ud

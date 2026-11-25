@@ -21,8 +21,8 @@ This is a breaking change: the names and docs of a codec have moved.
     reference are docs of what it names: see `annotateCodec`.
 * The `Maybe Text` name of the primitive codecs is now a `Maybe Label`: only
   the name of the type for decoding errors, like "parsing Example failed".
-  It isn't documentation any more.  The null codec, `HashMapCodec` and
-  `MapCodec` have one too.
+  It isn't documentation any more.  The null codec and `KeyValueCodec` have
+  one too.
 * A schema's name is only a `ReferenceCodec`, with a `SchemaName`.  `object`
   makes one, around an `ObjectOfCodec` with a `Label` of the same name, so
   every named object is a named schema.
@@ -51,6 +51,20 @@ This is a breaking change: the names and docs of a codec have moved.
     `kt` on its constructors: matching `KeyTypeOptional` makes the field a
     `Maybe` of the value, and matching `DefaultEncodingOmitted` brings its
     `Eq` instance into scope.
+* `HashMapCodec` and `MapCodec` are now one `KeyValueCodec`, with `Docs`, a
+  `Maybe Label`, the codec of the values and a `KeyValueType`, which says
+  which container the keys and values are in.
+
+  | 0.7.0.0          | Now                                         |
+  | ---------------- | ------------------------------------------- |
+  | `HashMapCodec c` | `KeyValueCodec ds l c KeyValueTypeHashMap`  |
+  | `MapCodec c`     | `KeyValueCodec ds l c KeyValueTypeMap`      |
+
+  * Code that builds one with the constructor should use `hashMapCodec` or
+    `mapCodec` instead.
+  * Code that matches on one should match `KeyValueCodec ds l c t`: matching
+    `t` brings the `Ord` or the `Eq` and `Hashable` instances of the keys into
+    scope, and `withKeyValueType t` brings aeson's instances of the container.
 
 The primitive codecs have changed too, which is also a breaking change:
 
@@ -155,6 +169,8 @@ The primitive codecs have changed too, which is also a breaking change:
 * `Label`, `SchemaName` and `KeyName`: see above.
 * `PrimitiveCodec` and `PrimitiveType`: see above.
 * `KeyCodec`, `KeyType` and `DefaultEncoding`: see above.
+* `KeyValueCodec` and `KeyValueType`: see above, along with
+  `withKeyValueType` and `keyValueTypeFromList`.
 * `keyValueToEncode` and `keyValueToDecode`, which say what a `KeyType`
   means for encoding and decoding: the value to write for a field, if any, and
   the field from what was found at its key, if anything.

@@ -1,4 +1,4 @@
-MapCodec
+KeyValueCodec
   Nothing
   (PrimitiveCodec
      Nothing
@@ -6,3 +6,4 @@ MapCodec
         (NumberTypeIsScientific
            (ScientificTypeIntegral IntegralTypeInt Nothing)
            Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+  KeyValueTypeMap

@@ -38,6 +38,7 @@ import Data.List (intersperse)
 import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.List.NonEmpty as NE
 import Data.Map (Map)
+import qualified Data.Map.Strict as Map
 import Data.Maybe (isNothing)
 import Data.Scientific as Scientific
 import Data.Set (Set)
@@ -141,23 +142,17 @@ data Codec context input output where
     -- | Documentation: see 'Docs'.
     Docs a ->
     ValueCodec a b
-  -- | Encode a 'HashMap', and decode any 'HashMap'.
-  HashMapCodec ::
-    (Eq k, Hashable k, FromJSONKey k, ToJSONKey k, Coercible a (HashMap k v), Coercible b (HashMap k v)) =>
+  -- | Encode a 'Map' or 'HashMap' as an object, and decode any object as one.
+  KeyValueCodec ::
+    (FromJSONKey k, ToJSONKey k, Coercible a (f k v), Coercible b (f k v)) =>
     -- | Documentation: see 'Docs'.
     Docs a ->
     -- | The name of the type, for error messages: see 'Label'.
     Maybe Label ->
+    -- | Codec for the values
     JSONCodec v ->
-    ValueCodec a b
-  -- | Encode a 'Map', and decode any 'Map'.
-  MapCodec ::
-    (Ord k, FromJSONKey k, ToJSONKey k, Coercible a (Map k v), Coercible b (Map k v)) =>
-    -- | Documentation: see 'Docs'.
-    Docs a ->
-    -- | The name of the type, for error messages: see 'Label'.
-    Maybe Label ->
-    JSONCodec v ->
+    -- | Which container the keys and values are in
+    KeyValueType f k ->
     ValueCodec a b
   -- | Encode a 'JSON.Value', and decode any 'JSON.Value'.
   ValueCodec ::
@@ -348,6 +343,27 @@ data PrimitiveType p where
   PrimitiveTypeNumber :: !(NumberType n) -> PrimitiveType n
 
 deriving stock instance Show (PrimitiveType p)
+
+-- | Which container the keys and values of a 'KeyValueCodec' are in, with the
+-- constraints that it needs on its keys.
+data KeyValueType f k where
+  KeyValueTypeMap :: (Ord k) => KeyValueType Map k
+  KeyValueTypeHashMap :: (Eq k, Hashable k) => KeyValueType HashMap k
+
+deriving stock instance Show (KeyValueType f k)
+
+-- | Use aeson's instances for the container that a 'KeyValueType' stands for.
+withKeyValueType :: (FromJSONKey k, ToJSONKey k) => KeyValueType f k -> ((JSON.FromJSON1 (f k), JSON.ToJSON1 (f k)) => r) -> r
+withKeyValueType t r = case t of
+  KeyValueTypeMap -> r
+  KeyValueTypeHashMap -> r
+
+-- | Build the container that a 'KeyValueType' stands for from its keys and
+-- values.  A later value for a key replaces an earlier one.
+keyValueTypeFromList :: KeyValueType f k -> [(k, v)] -> f k v
+keyValueTypeFromList = \case
+  KeyValueTypeMap -> Map.fromList
+  KeyValueTypeHashMap -> HashMap.fromList
 
 -- | Whether the key of a 'KeyCodec' is required, and what its field is.
 --
@@ -1160,8 +1176,7 @@ showCodecABit = ($ "") . (`evalState` S.empty) . go 0
       ValueCodec ds
         | nullDocs ds -> pure $ showString "ValueCodec"
         | otherwise -> pure $ showParen (d > 10) $ showString "ValueCodec " . showsDocs ds . showString "_"
-      MapCodec ds ml c -> (\s -> showParen (d > 10) $ showString "MapCodec " . showsDocs ds . showsPrec 11 ml . showString " " . s) <$> go 11 c
-      HashMapCodec ds ml c -> (\s -> showParen (d > 10) $ showString "HashMapCodec " . showsDocs ds . showsPrec 11 ml . showString " " . s) <$> go 11 c
+      KeyValueCodec ds ml c t -> (\s -> showParen (d > 10) $ showString "KeyValueCodec " . showsDocs ds . showsPrec 11 ml . showString " " . s . showString " " . showsPrec 11 t) <$> go 11 c
       EqCodec ds value c -> (\s -> showParen (d > 10) $ showString "EqCodec " . showsDocs ds . showsPrec 11 value . showString " " . s) <$> go 11 c
       BimapCodec _ _ c -> (\s -> showParen (d > 10) $ showString "BimapCodec _ _ " . s) <$> go 11 c
       EitherCodec ud u c1 c2 -> (\s1 s2 -> showParen (d > 10) $ showString "EitherCodec " . showsDocs (unionDocs ud) . showsPrec 11 u . showString " " . s1 . showString " " . s2) <$> go 11 c1 <*> go 11 c2
@@ -2015,8 +2030,7 @@ annotateCodec ds = \case
   VoidCodec ds' -> VoidCodec (ds <> ds')
   ArrayOfCodec ds' l ab c -> ArrayOfCodec (ds <> ds') l ab c
   ObjectOfCodec ds' l oc -> ObjectOfCodec (ds <> ds') l oc
-  HashMapCodec ds' l c -> HashMapCodec (ds <> ds') l c
-  MapCodec ds' l c -> MapCodec (ds <> ds') l c
+  KeyValueCodec ds' l c t -> KeyValueCodec (ds <> ds') l c t
   ValueCodec ds' -> ValueCodec (ds <> ds')
   EqCodec ds' value c -> EqCodec (ds <> ds') value c
   EitherCodec ud u c1 c2 -> EitherCodec (UnionDocs (ds <> unionDocs ud)) u c1 c2
@@ -2110,28 +2124,28 @@ withKeyExample e = annotateKey mempty {docsExample = Just e}
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'HashMapCodec'.
+-- This is a forward-compatible version of 'KeyValueCodec'.
 --
--- > hashMapCodec = HashMapCodec mempty Nothing
+-- > hashMapCodec c = KeyValueCodec mempty Nothing c KeyValueTypeHashMap
 hashMapCodec ::
   (Eq k, Hashable k, FromJSONKey k, ToJSONKey k) =>
   JSONCodec v ->
   JSONCodec (HashMap k v)
-hashMapCodec = HashMapCodec mempty Nothing
+hashMapCodec c = KeyValueCodec mempty Nothing c KeyValueTypeHashMap
 
 -- | Encode a 'Map', and decode any 'Map'.
 --
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'MapCodec'.
+-- This is a forward-compatible version of 'KeyValueCodec'.
 --
--- > mapCodec = MapCodec mempty Nothing
+-- > mapCodec c = KeyValueCodec mempty Nothing c KeyValueTypeMap
 mapCodec ::
   (Ord k, FromJSONKey k, ToJSONKey k) =>
   JSONCodec v ->
   JSONCodec (Map k v)
-mapCodec = MapCodec mempty Nothing
+mapCodec c = KeyValueCodec mempty Nothing c KeyValueTypeMap
 
 #if MIN_VERSION_aeson(2,0,0)
 -- | Encode a 'KeyMap', and decode any 'KeyMap'.
