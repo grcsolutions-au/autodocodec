@@ -11,7 +11,7 @@ BimapCodec
               (BimapCodec
                  _
                  _
-                 (RequiredKeyCodec
+                 (KeyCodec
                     "type"
                     mempty
                     (EqCodec
@@ -20,15 +20,17 @@ BimapCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
-              (RequiredKeyCodec
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                    KeyTypeRequired))
+              (KeyCodec
                  "text"
                  (Docs [ "text for a" ] Nothing Nothing)
                  (PrimitiveCodec
                     Nothing
                     (PrimitiveTypeString
                        PlainStringTypeText
-                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                 KeyTypeRequired))))
      (ReferenceCodec
         "B"
         (ObjectOfCodec
@@ -37,7 +39,7 @@ BimapCodec
               (BimapCodec
                  _
                  _
-                 (RequiredKeyCodec
+                 (KeyCodec
                     "type"
                     mempty
                     (EqCodec
@@ -46,8 +48,9 @@ BimapCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
-              (RequiredKeyCodec
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                    KeyTypeRequired))
+              (KeyCodec
                  "int"
                  (Docs [ "int for b" ] Nothing Nothing)
                  (PrimitiveCodec
@@ -55,4 +58,5 @@ BimapCodec
                     (PrimitiveTypeNumber
                        (NumberTypeIsScientific
                           (ScientificTypeIntegral IntegralTypeInt Nothing)
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                 KeyTypeRequired)))))

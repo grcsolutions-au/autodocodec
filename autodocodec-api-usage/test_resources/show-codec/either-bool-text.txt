@@ -2,15 +2,19 @@ EitherCodec
   DisjointUnion
   (ObjectOfCodec
      Nothing
-     (RequiredKeyCodec
-        "Left" mempty (PrimitiveCodec Nothing PrimitiveTypeBool)))
+     (KeyCodec
+        "Left"
+        mempty
+        (PrimitiveCodec Nothing PrimitiveTypeBool)
+        KeyTypeRequired))
   (ObjectOfCodec
      Nothing
-     (RequiredKeyCodec
+     (KeyCodec
         "Right"
         mempty
         (PrimitiveCodec
            Nothing
            (PrimitiveTypeString
               PlainStringTypeText
-              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+        KeyTypeRequired))

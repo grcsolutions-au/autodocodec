@@ -16,7 +16,8 @@ ReferenceCodec
            "Recurse"
            (ObjectOfCodec
               (Just "Recurse")
-              (RequiredKeyCodec
+              (KeyCodec
                  "recurse"
                  (Docs [ "recursive case" ] Nothing Nothing)
-                 (ReferenceCodec "recursive"))))))
+                 (ReferenceCodec "recursive")
+                 KeyTypeRequired)))))

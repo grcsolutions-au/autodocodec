@@ -174,23 +174,10 @@ objectCodecNixOptionsWithin within =
                 $ case map (go . snd) $ M.elems byDiscriminator of
                   [] -> M.empty
                   alternative : alternatives -> foldr mergeAlternatives alternative alternatives
-        RequiredKeyCodec (KeyName key) o mDesc -> M.singleton key $ undefaultedOption OptionRequired o mDesc
-        OptionalKeyCodec (KeyName key) o mDesc -> M.singleton key $ undefaultedOption OptionOptional o mDesc
-        OptionalKeyWithDefaultCodec (KeyName key) c defaultValue mDesc ->
-          M.singleton
-            key
-            Option
-              { optionType = valueCodecNixOptionTypeWithin within c,
-                optionDescription = optionDescriptionFor (docsDescription mDesc) c,
-                optionDefault = Just $ toJSONVia c defaultValue,
-                optionAlternativeDefaults = [],
-                optionRequirement = OptionOptional,
-                optionDocumentedDefault = Nothing,
-                optionExample = keyExample c mDesc
-              }
-        OptionalKeyWithOmittedDefaultCodec (KeyName key) c defaultValue mDesc ->
-          M.singleton
-            key
+        KeyCodec (KeyName key) c mDesc kt -> M.singleton key $ case kt of
+          KeyTypeRequired -> undefaultedOption OptionRequired c mDesc
+          KeyTypeOptional -> undefaultedOption OptionOptional c mDesc
+          KeyTypeOptionalWithDefault defaultValue _ ->
             Option
               { optionType = valueCodecNixOptionTypeWithin within c,
                 optionDescription = optionDescriptionFor (docsDescription mDesc) c,

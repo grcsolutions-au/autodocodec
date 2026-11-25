@@ -122,20 +122,11 @@ parseJSONContextVia codec_ context_ =
           Just (_, c) ->
             go value c
       ReferenceCodec _ c -> go value c
-      RequiredKeyCodec k c _ -> do
-        valueAtKey <- (value :: JSON.Object) JSON..: Compat.toKey (unKeyName k)
-        coerce $ go valueAtKey c JSON.<?> Key (Compat.toKey (unKeyName k))
-      OptionalKeyCodec k c _ -> do
+      KeyCodec k c _ kt ->
         let key = Compat.toKey (unKeyName k)
-            mValueAtKey = Compat.lookupKey key (value :: JSON.Object)
-        coerce $ forM mValueAtKey $ \valueAtKey -> go (valueAtKey :: JSON.Value) c JSON.<?> Key key
-      OptionalKeyWithDefaultCodec k c defaultValue _ -> do
-        let key = Compat.toKey (unKeyName k)
-            mValueAtKey = Compat.lookupKey key (value :: JSON.Object)
-        coerce $ case mValueAtKey of
-          Nothing -> pure defaultValue
-          Just valueAtKey -> go (valueAtKey :: JSON.Value) c JSON.<?> Key key
-      OptionalKeyWithOmittedDefaultCodec k c defaultValue mDoc -> go value $ OptionalKeyWithDefaultCodec k c defaultValue mDoc
+            parseAt valueAtKey = go (valueAtKey :: JSON.Value) c JSON.<?> Key key
+         in -- A missing required key fails with aeson's own message.
+            coerce $ keyValueToDecode kt (value JSON..: key >>= parseAt) parseAt (Compat.lookupKey key value)
       PureCodec a -> pure a
       ApCodec ocf oca -> go (value :: JSON.Object) ocf <*> go (value :: JSON.Object) oca
 

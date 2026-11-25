@@ -33,7 +33,6 @@ import qualified Data.ByteString.Lazy as LB
 import Data.Coerce (coerce)
 import Data.Foldable
 import qualified Data.HashMap.Strict as HashMap
-import Data.Maybe
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.Encoding as TE
@@ -61,16 +60,7 @@ toFormVia = flip go
          in unionForm
               (singletonForm discriminator [discriminatorValue])
               (go a c)
-      RequiredKeyCodec (KeyName key) vc _ -> singletonForm key (goValue (coerce a) vc)
-      OptionalKeyCodec (KeyName key) vc _ ->
-        singletonForm key $ do
-          a' <- maybeToList $ coerce a
-          goValue a' vc
-      OptionalKeyWithDefaultCodec (KeyName key) vc _ _ -> singletonForm key (goValue a vc)
-      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ ->
-        if coerce a == defaultValue
-          then emptyForm
-          else singletonForm key (goValue (coerce a) vc)
+      KeyCodec (KeyName key) vc _ kt -> singletonForm key (foldMap (`goValue` vc) (keyValueToEncode kt (coerce a)))
       PureCodec _ -> emptyForm
       ApCodec oc1 oc2 -> unionForm (go a oc1) (go a oc2)
 
@@ -223,18 +213,17 @@ fromFormViaWith FormDecodeSettings {..} = flip go
         case HashMap.lookup discriminatorValue m of
           Nothing -> Left $ unwords ["Unexpected discriminator value:", show discriminatorValue]
           Just (_, c) -> go form c
-      RequiredKeyCodec (KeyName key) vc _ -> inKey key $ coerce $ goValue (lookupAll key form) vc
-      OptionalKeyCodec (KeyName key) vc _ -> inKey key $ coerce $ case lookupOptional key form of
-        [] -> pure Nothing
-        values -> Just <$> goValue values vc
-      OptionalKeyWithDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ coerce $ case lookupOptional key form of
-        [] -> pure defaultValue
-        values -> goValue values vc
-      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ coerce $ case lookupOptional key form of
-        [] -> pure defaultValue
-        values -> goValue values vc
+      -- A key that may be missing is missing when 'lookupOptional' finds no
+      -- values for it.  A required key is decoded from all its values, even if
+      -- there are none.
+      KeyCodec (KeyName key) vc _ kt ->
+        inKey key $ coerce $ keyValueToDecode kt (goValue (lookupAll key form) vc) (`goValue` vc) (nonEmptyValues (lookupOptional key form))
       PureCodec v -> pure v
       ApCodec ocf oca -> go form ocf <*> go form oca
+
+    -- The values of a key, or 'Nothing' if it has none.
+    nonEmptyValues :: [Text] -> Maybe [Text]
+    nonEmptyValues values = if null values then Nothing else Just values
 
     goValue :: [Text] -> ValueCodec void a -> Either String a
     goValue ts = \case

@@ -8,30 +8,12 @@ ReferenceCodec
               (BimapCodec
                  _
                  _
-                 (OptionalKeyWithOmittedDefaultCodec
+                 (KeyCodec
                     "possibly-empty-with-omitted-default"
-                    (BimapCodec
-                       _
-                       _
-                       (ArrayOfCodec
-                          Nothing
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }
-                          (PrimitiveCodec
-                             Nothing
-                             (PrimitiveTypeNumber
-                                (NumberTypeIsScientific
-                                   (ScientificTypeIntegral IntegralTypeInt Nothing)
-                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
-                    _
                     (Docs
                        [ "possibly empty list with omitted default empty list" ]
                        Nothing
-                       Nothing)))
-              (BimapCodec
-                 _
-                 _
-                 (OptionalKeyWithDefaultCodec
-                    "possibly-empty-with-default"
+                       Nothing)
                     (BimapCodec
                        _
                        _
@@ -44,15 +26,31 @@ ReferenceCodec
                                 (NumberTypeIsScientific
                                    (ScientificTypeIntegral IntegralTypeInt Nothing)
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
-                    _
+                    (KeyTypeOptionalWithDefault _ DefaultEncodingOmitted)))
+              (BimapCodec
+                 _
+                 _
+                 (KeyCodec
+                    "possibly-empty-with-default"
                     (Docs
-                       [ "possibly empty list with default empty list" ]
-                       Nothing
-                       Nothing))))
+                       [ "possibly empty list with default empty list" ] Nothing Nothing)
+                    (BimapCodec
+                       _
+                       _
+                       (ArrayOfCodec
+                          Nothing
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }
+                          (PrimitiveCodec
+                             Nothing
+                             (PrimitiveTypeNumber
+                                (NumberTypeIsScientific
+                                   (ScientificTypeIntegral IntegralTypeInt Nothing)
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+                    (KeyTypeOptionalWithDefault _ DefaultEncodingWritten))))
            (BimapCodec
               _
               _
-              (RequiredKeyCodec
+              (KeyCodec
                  "required-non-empty"
                  (Docs [ "required non-empty list" ] Nothing Nothing)
                  (BimapCodec
@@ -65,11 +63,12 @@ ReferenceCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                 KeyTypeRequired)))
         (BimapCodec
            _
            _
-           (OptionalKeyCodec
+           (KeyCodec
               "optional-non-empty"
               (Docs [ "optional non-empty list" ] Nothing Nothing)
               (BimapCodec
@@ -82,4 +81,5 @@ ReferenceCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+              KeyTypeOptional))))

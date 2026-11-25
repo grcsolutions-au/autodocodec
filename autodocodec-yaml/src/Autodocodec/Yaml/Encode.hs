@@ -57,15 +57,7 @@ toYamlVia = flip go
 
     goObject :: a -> ObjectCodec a void -> [(Text, YamlBuilder)]
     goObject a = \case
-      RequiredKeyCodec (KeyName k) c _ -> [(k, go (coerce a) c)]
-      OptionalKeyCodec (KeyName k) c _ -> case (coerce a :: Maybe _) of
-        Nothing -> []
-        Just b -> [k Yaml..= go b c]
-      OptionalKeyWithDefaultCodec k c _ _ -> goObject (Just a) (optionalKeyCodec (unKeyName k) c Nothing)
-      OptionalKeyWithOmittedDefaultCodec k c defaultValue _ ->
-        if coerce a == defaultValue
-          then []
-          else goObject a (optionalKeyWithDefaultCodec (unKeyName k) (coerce c) (coerce defaultValue) Nothing)
+      KeyCodec (KeyName k) c _ kt -> foldMap (\b -> [(k, go b c)]) (keyValueToEncode kt (coerce a))
       BimapCodec _ g c -> goObject (g a) c
       EitherCodec _ _ c1 c2 -> case (coerce a :: Either _ _) of
         Left a1 -> goObject a1 c1

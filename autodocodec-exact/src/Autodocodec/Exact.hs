@@ -282,44 +282,14 @@ goO value = \case
       Just (codecName, c) ->
         withContext (ExactParseContextPieceDiscriminator discriminator (unSchemaName codecName)) $
           goO value c
-  RequiredKeyCodec k c mDoc ->
-    coerce $ do
-      let key = Compat.toKey (unKeyName k)
-      case Compat.lookupKey key value of
-        Nothing -> exactError $ ExactParseErrorMissingRequiredKey key value
-        Just v ->
+  KeyCodec k c mDoc kt ->
+    let key = Compat.toKey (unKeyName k)
+        parseAt v =
           withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $ do
             recogniseKey key
             liftValueParser $
               goV v c
-  OptionalKeyCodec k c mDoc ->
-    coerce $ do
-      let key = Compat.toKey (unKeyName k)
-      forM (Compat.lookupKey key value) $ \v ->
-        withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $ do
-          recogniseKey key
-          liftValueParser $
-            goV v c
-  OptionalKeyWithDefaultCodec k c defaultValue mDoc ->
-    coerce $ do
-      let key = Compat.toKey (unKeyName k)
-      case Compat.lookupKey key value of
-        Nothing -> pure defaultValue
-        Just v ->
-          withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $ do
-            recogniseKey key
-            liftValueParser $
-              goV v c
-  OptionalKeyWithOmittedDefaultCodec k c defaultValue mDoc ->
-    coerce $ do
-      let key = Compat.toKey (unKeyName k)
-      case Compat.lookupKey key value of
-        Nothing -> pure defaultValue
-        Just v -> do
-          recogniseKey key
-          withContext (ExactParseContextPieceKey key (docsDescription mDoc)) $
-            liftValueParser $
-              goV v c
+     in coerce $ keyValueToDecode kt (exactError $ ExactParseErrorMissingRequiredKey key value) parseAt (Compat.lookupKey key value)
   PureCodec a ->
     pure a
   ApCodec ocf oca ->

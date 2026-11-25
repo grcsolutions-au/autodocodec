@@ -43,15 +43,7 @@ toJSONObjectVia = flip go
   where
     go :: a -> ObjectCodec a void -> JSON.Object
     go a = \case
-      RequiredKeyCodec k c _ -> Compat.toKey (unKeyName k) JSON..= toJSONVia c (coerce a)
-      OptionalKeyCodec k c _ -> case (coerce a :: Maybe _) of
-        Nothing -> mempty
-        Just b -> Compat.toKey (unKeyName k) JSON..= toJSONVia c b
-      OptionalKeyWithDefaultCodec k c _ _ -> go (Just a) (optionalKeyCodec (unKeyName k) c Nothing)
-      OptionalKeyWithOmittedDefaultCodec k c defaultValue _ ->
-        if coerce a == defaultValue
-          then mempty
-          else go a (optionalKeyWithDefaultCodec (unKeyName k) (coerce c) (coerce defaultValue) Nothing)
+      KeyCodec k c _ kt -> foldMap (\b -> Compat.toKey (unKeyName k) JSON..= toJSONVia c b) (keyValueToEncode kt (coerce a))
       BimapCodec _ g c -> go (g a) c
       PureCodec _ -> mempty
       EitherCodec _ _ c1 c2 -> case (coerce a :: Either _ _) of
@@ -97,15 +89,7 @@ toSeriesVia = flip goObject
   where
     goObject :: a -> ObjectCodec a void -> JSON.Series
     goObject a = \case
-      RequiredKeyCodec k c _ -> JSON.pair (Compat.toKey (unKeyName k)) (toEncodingVia c (coerce a))
-      OptionalKeyCodec k c _ -> case (coerce a :: Maybe _) of
-        Nothing -> mempty :: JSON.Series
-        Just b -> JSON.pair (Compat.toKey (unKeyName k)) (toEncodingVia c b)
-      OptionalKeyWithDefaultCodec k c _ _ -> goObject (Just a) (optionalKeyCodec (unKeyName k) c Nothing)
-      OptionalKeyWithOmittedDefaultCodec k c defaultValue _ ->
-        if coerce a == defaultValue
-          then mempty
-          else goObject a (optionalKeyWithDefaultCodec (unKeyName k) (coerce c) (coerce defaultValue) Nothing)
+      KeyCodec k c _ kt -> foldMap (JSON.pair (Compat.toKey (unKeyName k)) . toEncodingVia c) (keyValueToEncode kt (coerce a))
       PureCodec _ -> mempty :: JSON.Series
       BimapCodec _ g c -> goObject (g a) c
       EitherCodec _ _ c1 c2 -> case (coerce a :: Either _ _) of

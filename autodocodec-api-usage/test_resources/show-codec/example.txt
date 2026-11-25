@@ -14,7 +14,7 @@ ReferenceCodec
                                 (BimapCodec
                                    _
                                    _
-                                   (RequiredKeyCodec
+                                   (KeyCodec
                                       "text"
                                       (Docs [ "a text" ] Nothing Nothing)
                                       (PrimitiveCodec
@@ -22,18 +22,20 @@ ReferenceCodec
                                          (PrimitiveTypeString
                                             PlainStringTypeText
                                             Bounds
-                                              { boundsLower = Nothing , boundsUpper = Nothing }))))
+                                              { boundsLower = Nothing , boundsUpper = Nothing }))
+                                      KeyTypeRequired))
                                 (BimapCodec
                                    _
                                    _
-                                   (RequiredKeyCodec
+                                   (KeyCodec
                                       "bool"
                                       (Docs [ "a bool" ] Nothing Nothing)
-                                      (PrimitiveCodec Nothing PrimitiveTypeBool))))
+                                      (PrimitiveCodec Nothing PrimitiveTypeBool)
+                                      KeyTypeRequired)))
                              (BimapCodec
                                 _
                                 _
-                                (RequiredKeyCodec
+                                (KeyCodec
                                    "maybe"
                                    (Docs [ "a maybe text" ] Nothing Nothing)
                                    (BimapCodec
@@ -49,22 +51,24 @@ ReferenceCodec
                                                Bounds
                                                  { boundsLower = Nothing
                                                  , boundsUpper = Nothing
-                                                 })))))))
+                                                 }))))
+                                   KeyTypeRequired)))
                           (BimapCodec
                              _
                              _
-                             (OptionalKeyCodec
+                             (KeyCodec
                                 "optional"
                                 (Docs [ "an optional text" ] Nothing Nothing)
                                 (PrimitiveCodec
                                    Nothing
                                    (PrimitiveTypeString
                                       PlainStringTypeText
-                                      Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+                                      Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                                KeyTypeOptional)))
                        (BimapCodec
                           _
                           _
-                          (OptionalKeyCodec
+                          (KeyCodec
                              "optional-or-null"
                              (Docs [ "an optional-or-null text" ] Nothing Nothing)
                              (BimapCodec
@@ -78,24 +82,30 @@ ReferenceCodec
                                       (PrimitiveTypeString
                                          PlainStringTypeText
                                          Bounds
-                                           { boundsLower = Nothing , boundsUpper = Nothing })))))))
+                                           { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             KeyTypeOptional)))
                     (BimapCodec
                        _
                        _
-                       (OptionalKeyWithDefaultCodec
+                       (KeyCodec
                           "optional-with-default"
+                          (Docs [ "an optional text with a default" ] Nothing Nothing)
                           (PrimitiveCodec
                              Nothing
                              (PrimitiveTypeString
                                 PlainStringTypeText
                                 Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
-                          _
-                          (Docs [ "an optional text with a default" ] Nothing Nothing))))
+                          (KeyTypeOptionalWithDefault _ DefaultEncodingWritten))))
                  (BimapCodec
                     _
                     _
-                    (OptionalKeyWithOmittedDefaultCodec
+                    (KeyCodec
                        "optional-with-null-default"
+                       (Docs
+                          [ "an optional list of texts with a default empty list where the empty list would be omitted"
+                          ]
+                          Nothing
+                          Nothing)
                        (BimapCodec
                           _
                           _
@@ -107,17 +117,17 @@ ReferenceCodec
                                 (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
-                       _
-                       (Docs
-                          [ "an optional list of texts with a default empty list where the empty list would be omitted"
-                          ]
-                          Nothing
-                          Nothing))))
+                       (KeyTypeOptionalWithDefault _ DefaultEncodingOmitted))))
               (BimapCodec
                  _
                  _
-                 (OptionalKeyWithOmittedDefaultCodec
+                 (KeyCodec
                     "single-or-list"
+                    (Docs
+                       [ "an optional list that can also be specified as a single element"
+                       ]
+                       Nothing
+                       Nothing)
                     (BimapCodec
                        _
                        _
@@ -139,16 +149,11 @@ ReferenceCodec
                                    (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
-                    _
-                    (Docs
-                       [ "an optional list that can also be specified as a single element"
-                       ]
-                       Nothing
-                       Nothing))))
+                    (KeyTypeOptionalWithDefault _ DefaultEncodingOmitted))))
            (BimapCodec
               _
               _
-              (RequiredKeyCodec
+              (KeyCodec
                  "fruit"
                  (Docs [ "fruit!!" ] Nothing Nothing)
                  (BimapCodec
@@ -212,11 +217,12 @@ ReferenceCodec
                                                Bounds
                                                  { boundsLower = Nothing
                                                  , boundsUpper = Nothing
-                                                 })))))))))))))
+                                                 }))))))))))
+                 KeyTypeRequired)))
         (BimapCodec
            _
            _
-           (RequiredKeyCodec
+           (KeyCodec
               "shape"
               (Docs [ "shape!?" ] Nothing Nothing)
               (BimapCodec
@@ -259,6 +265,5 @@ ReferenceCodec
                                    (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds
-                                        { boundsLower = Nothing
-                                        , boundsUpper = Nothing
-                                        }))))))))))))
+                                        { boundsLower = Nothing , boundsUpper = Nothing }))))))))
+              KeyTypeRequired))))

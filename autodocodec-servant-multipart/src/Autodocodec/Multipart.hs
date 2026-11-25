@@ -18,7 +18,6 @@ import qualified Data.ByteString.Lazy as LB
 import Data.Coerce (coerce)
 import Data.Foldable
 import qualified Data.HashMap.Strict as HashMap
-import Data.Maybe
 import Data.Text (Text)
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Lazy as TL
@@ -50,30 +49,9 @@ toMultipartVia = flip go
                   }
               )
               (go a c)
-      RequiredKeyCodec (KeyName key) vc _ ->
+      KeyCodec (KeyName key) vc _ kt ->
         MultipartData
-          { inputs = map (Input key) (goValue (coerce a) vc),
-            files = []
-          }
-      OptionalKeyCodec (KeyName key) vc _ ->
-        MultipartData
-          { inputs = do
-              a' <- maybeToList $ coerce a
-              v <- goValue a' vc
-              pure $ Input key v,
-            files = []
-          }
-      OptionalKeyWithDefaultCodec (KeyName key) vc _ _ ->
-        MultipartData
-          { inputs = map (Input key) (goValue a vc),
-            files = []
-          }
-      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ ->
-        MultipartData
-          { inputs =
-              if coerce a == defaultValue
-                then []
-                else map (Input key) (goValue (coerce a) vc),
+          { inputs = map (Input key) (foldMap (`goValue` vc) (keyValueToEncode kt (coerce a))),
             files = []
           }
       PureCodec _ -> memptyMultipartData
@@ -174,26 +152,16 @@ fromMultipartVia = flip go
         case HashMap.lookup discriminatorValue m of
           Nothing -> Left $ "Unexpected discriminator value: " <> show discriminatorValue
           Just (_, c) -> go mpd c
-      RequiredKeyCodec (KeyName key) vc _ -> inKey key $ do
+      KeyCodec (KeyName key) vc _ kt -> inKey key $ do
         values <- lookupLInput key mpd
-        coerce $ goValue values vc
-      OptionalKeyCodec (KeyName key) vc _ -> inKey key $ do
-        values <- lookupLInput key mpd
-        coerce $ case values of
-          [] -> pure Nothing
-          _ -> Just <$> goValue values vc
-      OptionalKeyWithDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ do
-        values <- lookupLInput key mpd
-        coerce $ case values of
-          [] -> pure defaultValue
-          _ -> goValue values vc
-      OptionalKeyWithOmittedDefaultCodec (KeyName key) vc defaultValue _ -> inKey key $ do
-        values <- lookupLInput key mpd
-        coerce $ case values of
-          [] -> pure defaultValue
-          _ -> goValue values vc
+        -- A required key is decoded from its values, even if there are none.
+        coerce $ keyValueToDecode kt (goValue values vc) (`goValue` vc) (nonEmptyValues values)
       PureCodec v -> pure v
       ApCodec ocf oca -> go mpd ocf <*> go mpd oca
+
+    -- The values of a key, or 'Nothing' if it has none.
+    nonEmptyValues :: [Text] -> Maybe [Text]
+    nonEmptyValues values = if null values then Nothing else Just values
 
     goValue :: [Text] -> ValueCodec void a -> Either String a
     goValue ts = \case

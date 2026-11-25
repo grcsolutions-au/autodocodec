@@ -10,122 +10,132 @@ ReferenceCodec
                  _
                  (EitherCodec
                     PossiblyJointUnion
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "1"
                        (Docs [ "text 1" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
-                    (RequiredKeyCodec
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired)
+                    (KeyCodec
                        "1old"
                        (Docs [ "text 1" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired)))
               (BimapCodec
                  _
                  _
                  (EitherCodec
                     PossiblyJointUnion
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "2"
                        (Docs [ "text 2" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
-                    (RequiredKeyCodec
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired)
+                    (KeyCodec
                        "2old"
                        (Docs [ "text 2" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired))))
            (BimapCodec
               _
               _
               (EitherCodec
                  PossiblyJointUnion
-                 (RequiredKeyCodec
+                 (KeyCodec
                     "3"
                     (Docs [ "text 3" ] Nothing Nothing)
                     (PrimitiveCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
-                 (RequiredKeyCodec
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                    KeyTypeRequired)
+                 (KeyCodec
                     "3old"
                     (Docs [ "text 3" ] Nothing Nothing)
                     (PrimitiveCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                    KeyTypeRequired))))
         (BimapCodec
            _
            _
            (EitherCodec
               PossiblyJointUnion
-              (RequiredKeyCodec
+              (KeyCodec
                  "newest"
                  (Docs [ "newest key" ] Nothing Nothing)
                  (PrimitiveCodec
                     Nothing
                     (PrimitiveTypeString
                        PlainStringTypeText
-                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                 KeyTypeRequired)
               (BimapCodec
                  _
                  _
                  (EitherCodec
                     PossiblyJointUnion
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "newer"
                        (Docs [ "newer key" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired)
                     (BimapCodec
                        _
                        _
                        (EitherCodec
                           PossiblyJointUnion
-                          (RequiredKeyCodec
+                          (KeyCodec
                              "new"
                              (Docs [ "new key" ] Nothing Nothing)
                              (PrimitiveCodec
                                 Nothing
                                 (PrimitiveTypeString
                                    PlainStringTypeText
-                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                             KeyTypeRequired)
                           (BimapCodec
                              _
                              _
                              (EitherCodec
                                 PossiblyJointUnion
-                                (RequiredKeyCodec
+                                (KeyCodec
                                    "old"
                                    (Docs [ "old key" ] Nothing Nothing)
                                    (PrimitiveCodec
                                       Nothing
                                       (PrimitiveTypeString
                                          PlainStringTypeText
-                                         Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                                         Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                                   KeyTypeRequired)
                                 (BimapCodec
                                    _
                                    _
                                    (EitherCodec
                                       PossiblyJointUnion
-                                      (RequiredKeyCodec
+                                      (KeyCodec
                                          "older"
                                          (Docs [ "older key" ] Nothing Nothing)
                                          (PrimitiveCodec
@@ -133,10 +143,9 @@ ReferenceCodec
                                             (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
-                                                 { boundsLower = Nothing
-                                                 , boundsUpper = Nothing
-                                                 })))
-                                      (RequiredKeyCodec
+                                                 { boundsLower = Nothing , boundsUpper = Nothing }))
+                                         KeyTypeRequired)
+                                      (KeyCodec
                                          "oldest"
                                          (Docs [ "oldest key" ] Nothing Nothing)
                                          (PrimitiveCodec
@@ -144,6 +153,5 @@ ReferenceCodec
                                             (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
-                                                 { boundsLower = Nothing
-                                                 , boundsUpper = Nothing
-                                                 })))))))))))))))
+                                                 { boundsLower = Nothing , boundsUpper = Nothing }))
+                                         KeyTypeRequired)))))))))))))

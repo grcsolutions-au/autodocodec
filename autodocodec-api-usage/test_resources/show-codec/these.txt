@@ -13,18 +13,19 @@ ReferenceCodec
                  (BimapCodec
                     _
                     _
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "text"
                        mempty
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired))
                  (BimapCodec
                     _
                     _
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "int"
                        mempty
                        (PrimitiveCodec
@@ -32,26 +33,28 @@ ReferenceCodec
                           (PrimitiveTypeNumber
                              (NumberTypeIsScientific
                                 (ScientificTypeIntegral IntegralTypeInt Nothing)
-                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                       KeyTypeRequired)))
           )
         , ( "this"
           , BimapCodec
               _
               _
-              (RequiredKeyCodec
+              (KeyCodec
                  "text"
                  mempty
                  (PrimitiveCodec
                     Nothing
                     (PrimitiveTypeString
                        PlainStringTypeText
-                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                 KeyTypeRequired)
           )
         , ( "that"
           , BimapCodec
               _
               _
-              (RequiredKeyCodec
+              (KeyCodec
                  "int"
                  mempty
                  (PrimitiveCodec
@@ -59,6 +62,7 @@ ReferenceCodec
                     (PrimitiveTypeNumber
                        (NumberTypeIsScientific
                           (ScientificTypeIntegral IntegralTypeInt Nothing)
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                 KeyTypeRequired)
           )
         ]))

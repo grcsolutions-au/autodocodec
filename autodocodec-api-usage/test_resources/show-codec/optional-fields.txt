@@ -13,19 +13,19 @@ ReferenceCodec
                              (BimapCodec
                                 _
                                 _
-                                (OptionalKeyCodec
+                                (KeyCodec
                                    "optional"
                                    mempty
                                    (PrimitiveCodec
                                       Nothing
                                       (PrimitiveTypeString
                                          PlainStringTypeText
-                                         Bounds
-                                           { boundsLower = Nothing , boundsUpper = Nothing }))))
+                                         Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                                   KeyTypeOptional))
                              (BimapCodec
                                 _
                                 _
-                                (OptionalKeyCodec
+                                (KeyCodec
                                    "optional-or-null"
                                    mempty
                                    (BimapCodec
@@ -41,11 +41,12 @@ ReferenceCodec
                                                Bounds
                                                  { boundsLower = Nothing
                                                  , boundsUpper = Nothing
-                                                 })))))))
+                                                 }))))
+                                   KeyTypeOptional)))
                           (BimapCodec
                              _
                              _
-                             (OptionalKeyCodec
+                             (KeyCodec
                                 "optional-or-null-with"
                                 mempty
                                 (BimapCodec
@@ -59,26 +60,26 @@ ReferenceCodec
                                          (PrimitiveTypeString
                                             PlainStringTypeText
                                             Bounds
-                                              { boundsLower = Nothing
-                                              , boundsUpper = Nothing
-                                              })))))))
+                                              { boundsLower = Nothing , boundsUpper = Nothing }))))
+                                KeyTypeOptional)))
                        (BimapCodec
                           _
                           _
-                          (OptionalKeyWithDefaultCodec
+                          (KeyCodec
                              "with-default"
+                             mempty
                              (PrimitiveCodec
                                 Nothing
                                 (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
-                             _
-                             mempty)))
+                             (KeyTypeOptionalWithDefault _ DefaultEncodingWritten))))
                     (BimapCodec
                        _
                        _
-                       (OptionalKeyWithDefaultCodec
+                       (KeyCodec
                           "or-null-with-default"
+                          (Docs [ "an or-null field with a default" ] Nothing Nothing)
                           (BimapCodec
                              _
                              _
@@ -90,13 +91,13 @@ ReferenceCodec
                                    (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
-                          _
-                          (Docs [ "an or-null field with a default" ] Nothing Nothing))))
+                          (KeyTypeOptionalWithDefault _ DefaultEncodingWritten))))
                  (BimapCodec
                     _
                     _
-                    (OptionalKeyWithDefaultCodec
+                    (KeyCodec
                        "or-null-with-default-undocumented"
+                       mempty
                        (BimapCodec
                           _
                           _
@@ -108,25 +109,26 @@ ReferenceCodec
                                 (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
-                       _
-                       mempty)))
+                       (KeyTypeOptionalWithDefault _ DefaultEncodingWritten))))
               (BimapCodec
                  _
                  _
-                 (OptionalKeyWithOmittedDefaultCodec
+                 (KeyCodec
                     "with-omitted-default"
+                    mempty
                     (PrimitiveCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
-                    _
-                    mempty)))
+                    (KeyTypeOptionalWithDefault _ DefaultEncodingOmitted))))
            (BimapCodec
               _
               _
-              (OptionalKeyWithOmittedDefaultCodec
+              (KeyCodec
                  "or-null-with-omitted-default"
+                 (Docs
+                    [ "an or-null field with an omitted default" ] Nothing Nothing)
                  (BimapCodec
                     _
                     _
@@ -138,14 +140,13 @@ ReferenceCodec
                           (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
-                 _
-                 (Docs
-                    [ "an or-null field with an omitted default" ] Nothing Nothing))))
+                 (KeyTypeOptionalWithDefault _ DefaultEncodingOmitted))))
         (BimapCodec
            _
            _
-           (OptionalKeyWithOmittedDefaultCodec
+           (KeyCodec
               "or-null-with-omitted-default-undocumented"
+              mempty
               (BimapCodec
                  _
                  _
@@ -157,5 +158,4 @@ ReferenceCodec
                        (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
-              _
-              mempty))))
+              (KeyTypeOptionalWithDefault _ DefaultEncodingOmitted)))))

@@ -11,34 +11,37 @@ BimapCodec
               (BimapCodec
                  _
                  _
-                 (RequiredKeyCodec
+                 (KeyCodec
                     "domain"
                     (Docs [ "Domain which the Valar rules over" ] Nothing Nothing)
                     (PrimitiveCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                    KeyTypeRequired))
               (BimapCodec
                  _
                  _
-                 (RequiredKeyCodec
+                 (KeyCodec
                     "name"
                     (Docs [ "Name of the Valar" ] Nothing Nothing)
                     (PrimitiveCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                    KeyTypeRequired)))))
      (ReferenceCodec
         "Maiar"
         (ObjectOfCodec
            (Just "Maiar")
-           (RequiredKeyCodec
+           (KeyCodec
               "name"
               (Docs [ "Name of the Maiar" ] Nothing Nothing)
               (PrimitiveCodec
                  Nothing
                  (PrimitiveTypeString
                     PlainStringTypeText
-                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+              KeyTypeRequired))))

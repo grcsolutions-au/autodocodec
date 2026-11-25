@@ -8,8 +8,8 @@ This is a breaking change: the names and docs of a codec have moved.
   `Docs`, with descriptions, a title and an example.  Every value codec has a
   `Docs` field first, apart from `BimapCodec` and `ReferenceCodec`, and
   `EitherCodec` has a `UnionDocs`, which only a union of values can fill.
-  The key codecs, like `RequiredKeyCodec`, have `Docs` instead of their
-  `Maybe Text` documentation.
+  The key codec, `KeyCodec`, has `Docs` instead of the `Maybe Text`
+  documentation of the key codecs it replaces.
   * Code that adds docs with `<?>`, `<??>`, `commentCodec` or `withTitle` is
     unaffected: these now use `annotateCodec`.
   * Code that builds a constructor should add `mempty` docs, like
@@ -29,6 +29,28 @@ This is a breaking change: the names and docs of a codec have moved.
 * Keys are `KeyName`s, and the names of the choices of a
   `DiscriminatedUnionCodec` are `SchemaName`s.
   The functions that build these codecs still take `Text`.
+* `RequiredKeyCodec`, `OptionalKeyCodec`, `OptionalKeyWithDefaultCodec` and
+  `OptionalKeyWithOmittedDefaultCodec` are now one `KeyCodec`, with the key,
+  the codec of the value, its `Docs` and a `KeyType`, which says whether the
+  key is required and what the field is.
+
+  | 0.7.0.0                                                 | Now                                                                           |
+  | ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+  | `RequiredKeyCodec key c doc`                            | `KeyCodec k c ds KeyTypeRequired`                                             |
+  | `OptionalKeyCodec key c doc`                            | `KeyCodec k c ds KeyTypeOptional`                                             |
+  | `OptionalKeyWithDefaultCodec key c default doc`         | `KeyCodec k c ds (KeyTypeOptionalWithDefault default DefaultEncodingWritten)` |
+  | `OptionalKeyWithOmittedDefaultCodec key c default doc`  | `KeyCodec k c ds (KeyTypeOptionalWithDefault default DefaultEncodingOmitted)` |
+
+  Here `k` is the `KeyName` and `ds` the `Docs`.  A key with a default is
+  decoded and documented the same way whatever its `DefaultEncoding`, which
+  only says whether the key is written when its value is the default.
+  * Code that builds one with the constructor should use a function like
+    `requiredFieldWith`, `optionalFieldWith`, `optionalFieldWithDefaultWith`
+    or `optionalFieldWithOmittedDefaultWith` instead.
+  * Code that matches on one should match `KeyCodec k c ds kt`, and match
+    `kt` on its constructors: matching `KeyTypeOptional` makes the field a
+    `Maybe` of the value, and matching `DefaultEncodingOmitted` brings its
+    `Eq` instance into scope.
 
 The primitive codecs have changed too, which is also a breaking change:
 
@@ -132,6 +154,10 @@ The primitive codecs have changed too, which is also a breaking change:
   key of a field.
 * `Label`, `SchemaName` and `KeyName`: see above.
 * `PrimitiveCodec` and `PrimitiveType`: see above.
+* `KeyCodec`, `KeyType` and `DefaultEncoding`: see above.
+* `keyValueToEncode` and `keyValueToDecode`, which say what a `KeyType`
+  means for encoding and decoding: the value to write for a field, if any, and
+  the field from what was found at its key, if anything.
 * `NumberType`, the types a `PrimitiveTypeNumber` can decode a number as,
   with their bounds, along with `withNumberType`, `numberTypeScientificBounds`,
   `numberTypeScientificMultipleOf` and `numberTypeCheck`.

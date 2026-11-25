@@ -12,68 +12,74 @@ ReferenceCodec
                  (BimapCodec
                     _
                     _
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "1"
                        (Docs [ "text 1" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired))
                  (BimapCodec
                     _
                     _
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "2"
                        (Docs [ "text 2" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired)))
               (BimapCodec
                  _
                  _
-                 (RequiredKeyCodec
+                 (KeyCodec
                     "3"
                     (Docs [ "text 3" ] Nothing Nothing)
                     (PrimitiveCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                    KeyTypeRequired)))
            (ApCodec
               (ApCodec
                  (BimapCodec
                     _
                     _
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "1old"
                        (Docs [ "text 1" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired))
                  (BimapCodec
                     _
                     _
-                    (RequiredKeyCodec
+                    (KeyCodec
                        "2old"
                        (Docs [ "text 2" ] Nothing Nothing)
                        (PrimitiveCodec
                           Nothing
                           (PrimitiveTypeString
                              PlainStringTypeText
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+                             Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                       KeyTypeRequired)))
               (BimapCodec
                  _
                  _
-                 (RequiredKeyCodec
+                 (KeyCodec
                     "3old"
                     (Docs [ "text 3" ] Nothing Nothing)
                     (PrimitiveCodec
                        Nothing
                        (PrimitiveTypeString
                           PlainStringTypeText
-                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+                    KeyTypeRequired))))))

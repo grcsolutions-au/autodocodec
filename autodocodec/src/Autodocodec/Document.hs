@@ -410,12 +410,12 @@ goObject = fmap (fromMaybe DocObjectPure) . goKeys
 -- 'documentCodec'.
 goKeys :: ObjectCodec input output -> Walk (Maybe DocObject)
 goKeys = \case
-  RequiredKeyCodec k c mdoc -> do
-    v <- withExceptT (DocErrorRequiredKey k) (goValue c)
-    pure $ Just $ DocRequiredKey k v (toJSONVia c <$> mdoc)
-  OptionalKeyCodec k c mdoc -> optionalKey (\v -> DocOptionalKey k Nothing v (toJSONVia c <$> mdoc)) c
-  OptionalKeyWithDefaultCodec k c defaultValue mdoc -> defaultKey k c defaultValue mdoc
-  OptionalKeyWithOmittedDefaultCodec k c defaultValue mdoc -> defaultKey k c defaultValue mdoc
+  KeyCodec k c mdoc kt -> case kt of
+    KeyTypeRequired -> do
+      v <- withExceptT (DocErrorRequiredKey k) (goValue c)
+      pure $ Just $ DocRequiredKey k v (toJSONVia c <$> mdoc)
+    KeyTypeOptional -> optionalKey (\v -> DocOptionalKey k Nothing v (toJSONVia c <$> mdoc)) c
+    KeyTypeOptionalWithDefault defaultValue _ -> defaultKey k c defaultValue mdoc
   BimapCodec _ _ c -> goKeys c
   EitherCodec _ u oc1 oc2 -> do
     r1 <- attempt (goObject oc1)

@@ -267,45 +267,20 @@ data Codec context input output where
     SchemaName ->
     ~(ValueCodec input output) ->
     ValueCodec input output
-  RequiredKeyCodec ::
-    (Coercible a input, Coercible b output) =>
+  -- | A key of an object, with the codec of its value.
+  --
+  -- The 'KeyType' says whether the key is required, optional, or optional
+  -- with a default, and so what the field is: the value, or a 'Maybe' of it.
+  KeyCodec ::
+    (Coercible a fieldInput, Coercible b fieldOutput) =>
     -- | Key
     KeyName ->
     -- | Codec for the value
     ValueCodec input output ->
     -- | Documentation of the key: see 'Docs'.
     Docs input ->
-    ObjectCodec a b
-  OptionalKeyCodec ::
-    (Coercible a (Maybe input), Coercible b (Maybe output)) =>
-    -- | Key
-    KeyName ->
-    -- | Codec for the value
-    ValueCodec input output ->
-    -- | Documentation of the key: see 'Docs'.
-    Docs input ->
-    ObjectCodec a b
-  OptionalKeyWithDefaultCodec ::
-    (Coercible b value) =>
-    -- | Key
-    KeyName ->
-    -- | Codec for the value
-    ValueCodec value value ->
-    -- | Default value
-    value ->
-    -- | Documentation of the key: see 'Docs'.
-    Docs value ->
-    ObjectCodec value b
-  OptionalKeyWithOmittedDefaultCodec ::
-    (Eq value, Coercible a value, Coercible b value) =>
-    -- | Key
-    KeyName ->
-    -- | Codec for the value
-    ValueCodec value value ->
-    -- | Default value
-    value ->
-    -- | Documentation of the key: see 'Docs'.
-    Docs value ->
+    -- | Whether the key is required, and what the field is
+    KeyType input output fieldInput fieldOutput ->
     ObjectCodec a b
   -- | To implement 'pure' from 'Applicative'.
   --
@@ -373,6 +348,54 @@ data PrimitiveType p where
   PrimitiveTypeNumber :: !(NumberType n) -> PrimitiveType n
 
 deriving stock instance Show (PrimitiveType p)
+
+-- | Whether the key of a 'KeyCodec' is required, and what its field is.
+--
+-- The first two types are those of the codec of the value, and the last two
+-- are those of the field.
+data KeyType input output fieldInput fieldOutput where
+  -- | The key must be there.  The field is the value.
+  KeyTypeRequired :: KeyType i o i o
+  -- | The key may be missing.  The field is 'Nothing' when it is.
+  KeyTypeOptional :: KeyType i o (Maybe i) (Maybe o)
+  -- | The key may be missing.  The field is this default value when it is.
+  KeyTypeOptionalWithDefault :: v -> !(DefaultEncoding v) -> KeyType v v v v
+
+-- | Whether a 'KeyTypeOptionalWithDefault' key is written when its value is
+-- the default.
+data DefaultEncoding v where
+  -- | The key is always written.
+  DefaultEncodingWritten :: DefaultEncoding v
+  -- | The key is left out when its value is equal to the default.
+  DefaultEncodingOmitted :: (Eq v) => DefaultEncoding v
+
+-- | The value to write for a key, given its field, or 'Nothing' if the key is
+-- left out.
+--
+-- >>> keyValueToEncode (KeyTypeOptionalWithDefault (5 :: Int) DefaultEncodingOmitted) 5
+-- Nothing
+-- >>> keyValueToEncode (KeyTypeOptionalWithDefault (5 :: Int) DefaultEncodingOmitted) 6
+-- Just 6
+keyValueToEncode :: KeyType input output fieldInput fieldOutput -> fieldInput -> Maybe input
+keyValueToEncode kt a = case kt of
+  KeyTypeRequired -> Just a
+  KeyTypeOptional -> a
+  KeyTypeOptionalWithDefault defaultValue enc -> case enc of
+    DefaultEncodingWritten -> Just a
+    DefaultEncodingOmitted -> if a == defaultValue then Nothing else Just a
+
+-- | Decode the field of a key from what was found at the key, if anything,
+-- with the action for a required key that is missing.
+--
+-- >>> keyValueToDecode (KeyTypeRequired :: KeyType Int Int Int Int) (Left "missing" :: Either String Int) Right Nothing
+-- Left "missing"
+-- >>> keyValueToDecode (KeyTypeOptional :: KeyType Int Int (Maybe Int) (Maybe Int)) (Left "missing" :: Either String Int) Right Nothing
+-- Right Nothing
+keyValueToDecode :: (Applicative f) => KeyType input output fieldInput fieldOutput -> f output -> (raw -> f output) -> Maybe raw -> f fieldOutput
+keyValueToDecode kt missingRequired parse mRaw = case kt of
+  KeyTypeRequired -> maybe missingRequired parse mRaw
+  KeyTypeOptional -> traverse parse mRaw
+  KeyTypeOptionalWithDefault defaultValue _ -> maybe (pure defaultValue) parse mRaw
 
 -- | Use the instances of the type that a 'PlainStringType' stands for.
 withPlainStringType :: PlainStringType s -> ((Show s, FromJSON s, ToJSON s) => r) -> r
@@ -1154,12 +1177,22 @@ showCodecABit = ($ "") . (`evalState` S.empty) . go 0
             modify (S.insert (unSchemaName name))
             s <- go 11 c
             pure $ showParen (d > 10) $ showString "ReferenceCodec " . showsPrec 11 name . showString " " . s
-      RequiredKeyCodec k c mdoc -> (\s -> showParen (d > 10) $ showString "RequiredKeyCodec " . showsPrec 11 k . showString " " . showsKeyDocs mdoc . showString " " . s) <$> go 11 c
-      OptionalKeyCodec k c mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyCodec " . showsPrec 11 k . showString " " . showsKeyDocs mdoc . showString " " . s) <$> go 11 c
-      OptionalKeyWithDefaultCodec k c _ mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyWithDefaultCodec " . showsPrec 11 k . showString " " . s . showString " _ " . showsKeyDocs mdoc) <$> go 11 c
-      OptionalKeyWithOmittedDefaultCodec k c _ mdoc -> (\s -> showParen (d > 10) $ showString "OptionalKeyWithOmittedDefaultCodec " . showsPrec 11 k . showString " " . s . showString " _ " . showsKeyDocs mdoc) <$> go 11 c
+      KeyCodec k c mdoc kt -> (\s -> showParen (d > 10) $ showString "KeyCodec " . showsPrec 11 k . showString " " . showsKeyDocs mdoc . showString " " . s . showString " " . showsKeyType kt) <$> go 11 c
       PureCodec _ -> pure $ showString "PureCodec _"
       ApCodec oc1 oc2 -> (\s1 s2 -> showParen (d > 10) $ showString "ApCodec " . s1 . showString " " . s2) <$> go 11 oc1 <*> go 11 oc2
+    -- The type of a key.  A default isn't shown: it is a value of the codec's type.
+    showsKeyType :: KeyType input output fieldInput fieldOutput -> ShowS
+    showsKeyType = \case
+      KeyTypeRequired -> showString "KeyTypeRequired"
+      KeyTypeOptional -> showString "KeyTypeOptional"
+      KeyTypeOptionalWithDefault _ enc ->
+        showParen True $
+          showString "KeyTypeOptionalWithDefault _ "
+            . showString
+              ( case enc of
+                  DefaultEncodingWritten -> "DefaultEncodingWritten"
+                  DefaultEncodingOmitted -> "DefaultEncodingOmitted"
+              )
     -- Docs, followed by a space, if there are any.
     -- Examples aren't shown: they are values of the codec's type.
     showsDocs :: Docs a -> ShowS
@@ -1645,7 +1678,7 @@ listCodec = dimapCodec V.toList V.fromList . vectorCodec
 
 -- Some restricted constructors
 optionalKeyCodec :: Text -> ValueCodec input output -> Maybe Text -> ObjectCodec (Maybe input) (Maybe output)
-optionalKeyCodec k c md = OptionalKeyCodec (KeyName k) c (maybe mempty descriptionDocs md)
+optionalKeyCodec k c md = KeyCodec (KeyName k) c (maybe mempty descriptionDocs md) KeyTypeOptional
 
 optionalKeyWithDefaultCodec ::
   -- | Key
@@ -1657,7 +1690,7 @@ optionalKeyWithDefaultCodec ::
   -- | Documentation
   Maybe Text ->
   ObjectCodec value value
-optionalKeyWithDefaultCodec k c d md = OptionalKeyWithDefaultCodec (KeyName k) c d (maybe mempty descriptionDocs md)
+optionalKeyWithDefaultCodec k c d md = KeyCodec (KeyName k) c (maybe mempty descriptionDocs md) (KeyTypeOptionalWithDefault d DefaultEncodingWritten)
 
 -- | Build a codec for nonempty lists of values from a codec for a single value.
 --
@@ -1767,7 +1800,7 @@ requiredFieldWith ::
   -- | Documentation
   Text ->
   ObjectCodec input output
-requiredFieldWith key c doc = RequiredKeyCodec (KeyName key) c (descriptionDocs doc)
+requiredFieldWith key c doc = KeyCodec (KeyName key) c (descriptionDocs doc) KeyTypeRequired
 
 -- | Like 'requiredFieldWith', but without documentation.
 requiredFieldWith' ::
@@ -1776,7 +1809,7 @@ requiredFieldWith' ::
   -- | Codec for the value
   ValueCodec input output ->
   ObjectCodec input output
-requiredFieldWith' key c = RequiredKeyCodec (KeyName key) c mempty
+requiredFieldWith' key c = KeyCodec (KeyName key) c mempty KeyTypeRequired
 
 -- | An optional field
 --
@@ -1791,7 +1824,7 @@ optionalFieldWith ::
   -- | Documentation
   Text ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldWith key c doc = OptionalKeyCodec (KeyName key) c (descriptionDocs doc)
+optionalFieldWith key c doc = KeyCodec (KeyName key) c (descriptionDocs doc) KeyTypeOptional
 
 -- | Like 'optionalFieldWith', but without documentation.
 optionalFieldWith' ::
@@ -1800,7 +1833,7 @@ optionalFieldWith' ::
   -- | Codec for the value
   ValueCodec input output ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldWith' key c = OptionalKeyCodec (KeyName key) c mempty
+optionalFieldWith' key c = KeyCodec (KeyName key) c mempty KeyTypeOptional
 
 -- | An optional field with default value
 --
@@ -1819,7 +1852,7 @@ optionalFieldWithDefaultWith ::
   -- | Documentation
   Text ->
   ObjectCodec output output
-optionalFieldWithDefaultWith key c defaultValue doc = OptionalKeyWithDefaultCodec (KeyName key) c defaultValue (descriptionDocs doc)
+optionalFieldWithDefaultWith key c defaultValue doc = KeyCodec (KeyName key) c (descriptionDocs doc) (KeyTypeOptionalWithDefault defaultValue DefaultEncodingWritten)
 
 -- | Like 'optionalFieldWithDefaultWith', but without documentation.
 optionalFieldWithDefaultWith' ::
@@ -1830,7 +1863,7 @@ optionalFieldWithDefaultWith' ::
   -- | Default value
   output ->
   ObjectCodec output output
-optionalFieldWithDefaultWith' key c defaultValue = OptionalKeyWithDefaultCodec (KeyName key) c defaultValue mempty
+optionalFieldWithDefaultWith' key c defaultValue = KeyCodec (KeyName key) c mempty (KeyTypeOptionalWithDefault defaultValue DefaultEncodingWritten)
 
 -- | Like 'optionalFieldWithDefaultWith', but also interpret @null@ as the
 -- default value.
@@ -1887,7 +1920,7 @@ optionalFieldWithOmittedDefaultWith ::
   -- | Documentation
   Text ->
   ObjectCodec output output
-optionalFieldWithOmittedDefaultWith key c defaultValue doc = OptionalKeyWithOmittedDefaultCodec (KeyName key) c defaultValue (descriptionDocs doc)
+optionalFieldWithOmittedDefaultWith key c defaultValue doc = KeyCodec (KeyName key) c (descriptionDocs doc) (KeyTypeOptionalWithDefault defaultValue DefaultEncodingOmitted)
 
 -- | Like 'optionalFieldWithOmittedDefaultWith', but without documentation.
 optionalFieldWithOmittedDefaultWith' ::
@@ -1899,7 +1932,7 @@ optionalFieldWithOmittedDefaultWith' ::
   -- | Default value
   output ->
   ObjectCodec output output
-optionalFieldWithOmittedDefaultWith' key c defaultValue = OptionalKeyWithOmittedDefaultCodec (KeyName key) c defaultValue mempty
+optionalFieldWithOmittedDefaultWith' key c defaultValue = KeyCodec (KeyName key) c mempty (KeyTypeOptionalWithDefault defaultValue DefaultEncodingOmitted)
 
 -- | Like 'optionalFieldWithOmittedDefaultWith', but the value may also be
 -- @null@ and that will be interpreted as the default value.
@@ -1958,7 +1991,7 @@ optionalFieldOrNullWith ::
   -- | Documentation
   Text ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldOrNullWith key c doc = orNullHelper $ OptionalKeyCodec (KeyName key) (maybeCodec c) (descriptionDocs doc)
+optionalFieldOrNullWith key c doc = orNullHelper $ KeyCodec (KeyName key) (maybeCodec c) (descriptionDocs doc) KeyTypeOptional
 
 -- | Like 'optionalFieldOrNullWith', but without documentation
 optionalFieldOrNullWith' ::
@@ -1967,7 +2000,7 @@ optionalFieldOrNullWith' ::
   -- | Codec for the value
   ValueCodec input output ->
   ObjectCodec (Maybe input) (Maybe output)
-optionalFieldOrNullWith' key c = orNullHelper $ OptionalKeyCodec (KeyName key) (maybeCodec c) mempty
+optionalFieldOrNullWith' key c = orNullHelper $ KeyCodec (KeyName key) (maybeCodec c) mempty KeyTypeOptional
 
 -- | Add docs to a codec.
 --
@@ -2050,14 +2083,17 @@ withExample e = annotateCodec mempty {docsExample = Just e}
 -- as they are.
 annotateKey :: Docs input -> ObjectCodec input output -> ObjectCodec input output
 annotateKey ds = \case
-  RequiredKeyCodec k c ds' -> RequiredKeyCodec k c (coerce ds <> ds')
-  -- The example is a 'Maybe' of the value, and only a value is an example of it.
-  OptionalKeyCodec k c ds' -> OptionalKeyCodec k c (flattenExample (coerce ds) <> ds')
-  OptionalKeyWithDefaultCodec k c d ds' -> OptionalKeyWithDefaultCodec k c d (ds <> ds')
-  OptionalKeyWithOmittedDefaultCodec k c d ds' -> OptionalKeyWithOmittedDefaultCodec k c d (coerce ds <> ds')
+  KeyCodec k c ds' kt -> KeyCodec k c (keyDocs kt (coerce ds) <> ds') kt
   BimapCodec f g c -> BimapCodec f g (annotateKey (g <$> ds) c)
   c -> c
   where
+    -- Docs of the field, as docs of the value.
+    keyDocs :: KeyType i o fieldInput fieldOutput -> Docs fieldInput -> Docs i
+    keyDocs = \case
+      KeyTypeRequired -> id
+      -- The example is a 'Maybe' of the value, and only a value is an example of it.
+      KeyTypeOptional -> flattenExample
+      KeyTypeOptionalWithDefault _ _ -> id
     flattenExample :: Docs (Maybe x) -> Docs x
     flattenExample (Docs ds' t e) = Docs ds' t (join e)
 

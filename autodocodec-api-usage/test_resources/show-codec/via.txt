@@ -6,22 +6,24 @@ ReferenceCodec
         (BimapCodec
            _
            _
-           (RequiredKeyCodec
+           (KeyCodec
               "one"
               (Docs [ "first field" ] Nothing Nothing)
               (PrimitiveCodec
                  Nothing
                  (PrimitiveTypeString
                     PlainStringTypeText
-                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+              KeyTypeRequired))
         (BimapCodec
            _
            _
-           (RequiredKeyCodec
+           (KeyCodec
               "two"
               (Docs [ "second field" ] Nothing Nothing)
               (PrimitiveCodec
                  Nothing
                  (PrimitiveTypeString
                     PlainStringTypeText
-                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
+                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+              KeyTypeRequired))))

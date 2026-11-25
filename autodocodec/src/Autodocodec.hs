@@ -144,6 +144,12 @@ module Autodocodec
     TimeType (..),
     withTimeType,
 
+    -- *** Key types
+    KeyType (..),
+    DefaultEncoding (..),
+    keyValueToEncode,
+    keyValueToDecode,
+
     -- *** Array bounds
     ArrayBounds,
     checkArrayBounds,
