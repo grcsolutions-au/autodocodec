@@ -15,9 +15,9 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "1"
                        (Docs [ "text 1" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                  (BimapCodec
@@ -26,9 +26,9 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "2"
                        (Docs [ "text 2" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
               (BimapCodec
@@ -37,9 +37,9 @@ ReferenceCodec
                  (RequiredKeyCodec
                     "3"
                     (Docs [ "text 3" ] Nothing Nothing)
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
            (ApCodec
@@ -50,9 +50,9 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "1old"
                        (Docs [ "text 1" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                  (BimapCodec
@@ -61,9 +61,9 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "2old"
                        (Docs [ "text 2" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
               (BimapCodec
@@ -72,8 +72,8 @@ ReferenceCodec
                  (RequiredKeyCodec
                     "3old"
                     (Docs [ "text 3" ] Nothing Nothing)
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))

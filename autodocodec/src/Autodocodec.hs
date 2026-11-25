@@ -137,11 +137,12 @@ module Autodocodec
     isMultipleOfPowerOfTen,
     checkMinimumExponent,
 
-    -- *** String types
-    StringType (..),
+    -- *** Primitive types
+    PrimitiveType (..),
     PlainStringType (..),
-    withStringType,
-    stringTypeBounds,
+    withPlainStringType,
+    TimeType (..),
+    withTimeType,
 
     -- *** Array bounds
     ArrayBounds,

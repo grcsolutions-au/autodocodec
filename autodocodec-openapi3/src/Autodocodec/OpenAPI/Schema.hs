@@ -68,39 +68,44 @@ declareDocumentation Documentation {..} = do
     orNull :: DocValue -> Declare (Definitions Schema) Schema
     orNull c = (nullable ?~ True) . wrapRef <$> goRef c
 
+    -- A string, with these length bounds and this format.
+    stringSchema :: StringBounds -> Maybe Text -> Declare (Definitions Schema) Schema
+    stringSchema sb fmt = do
+      s <- declareSchema (Proxy :: Proxy Text)
+      pure $
+        s
+          { _schemaMinLength = fromIntegral <$> boundsLower sb,
+            _schemaMaxLength = fromIntegral <$> boundsUpper sb,
+            _schemaFormat = fmt
+          }
+
     -- The schema of a part of the codec, without its docs: see 'goSchema'.
     goShape :: DocShape -> Declare (Definitions Schema) Schema
     goShape = \case
-      DocNull ->
-        pure $
-          mempty
-            { _schemaType = Just OpenApiNull
-            }
-      DocBool -> declareSchema (Proxy :: Proxy Bool)
-      DocString t -> do
-        s <- declareSchema (Proxy :: Proxy Text)
-        let sb = stringTypeBounds t
-        pure $
-          s
-            { _schemaMinLength = fromIntegral <$> boundsLower sb,
-              _schemaMaxLength = fromIntegral <$> boundsUpper sb,
-              _schemaFormat = openAPIStringFormat t
-            }
-      DocNumber t -> do
-        s <- case t of
-          NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> declareSchema (Proxy :: Proxy Integer)
-          _ -> declareSchema (Proxy :: Proxy Scientific)
-        let Bounds {..} = numberTypeScientificBounds t
-            nonFinite = case t of
-              NumberTypeIsScientific {} -> []
-              NumberTypeIEEE754 _ o bounds -> ieee754NonFinite o bounds
-        pure . withNonFinite nonFinite $
-          s
-            { _schemaMinimum = boundsLower,
-              _schemaMaximum = boundsUpper,
-              _schemaMultipleOf = numberTypeScientificMultipleOf t,
-              _schemaFormat = openAPINumberFormat t
-            }
+      DocPrimitive pt -> case pt of
+        PrimitiveTypeNull ->
+          pure $
+            mempty
+              { _schemaType = Just OpenApiNull
+              }
+        PrimitiveTypeBool -> declareSchema (Proxy :: Proxy Bool)
+        PrimitiveTypeString _ bounds -> stringSchema bounds Nothing
+        PrimitiveTypeTime tt -> stringSchema emptyBounds (openAPITimeFormat tt)
+        PrimitiveTypeNumber t -> do
+          s <- case t of
+            NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> declareSchema (Proxy :: Proxy Integer)
+            _ -> declareSchema (Proxy :: Proxy Scientific)
+          let Bounds {..} = numberTypeScientificBounds t
+              nonFinite = case t of
+                NumberTypeIsScientific {} -> []
+                NumberTypeIEEE754 _ o bounds -> ieee754NonFinite o bounds
+          pure . withNonFinite nonFinite $
+            s
+              { _schemaMinimum = boundsLower,
+                _schemaMaximum = boundsUpper,
+                _schemaMultipleOf = numberTypeScientificMultipleOf t,
+                _schemaFormat = openAPINumberFormat t
+              }
       DocArray ab c -> do
         itemsSchemaRef <- goRef c
         pure $
@@ -322,9 +327,7 @@ declareSpecificSchemaRef mName s =
       when (not known) $ declare $ InsOrdHashMap.singleton n s
       pure $ Ref (Reference n)
 
--- | The OpenAPI 3.0 format of a string of the type that a 'StringType' stands for, if it defines one.
---
--- The text types have no format.
+-- | The OpenAPI 3.0 format of a string of the time type that a 'TimeType' stands for, if it defines one.
 --
 -- OpenAPI 3.0 defines two time formats, @date@ and @date-time@, both from
 -- RFC 3339.  A @date-time@ always has an offset from UTC.
@@ -337,14 +340,13 @@ declareSpecificSchemaRef mName s =
 --
 -- The openapi3 library gives these last three their own made-up formats, like
 -- @yyyy-mm-ddThh:MM:ss@, which tools don't recognise.
-openAPIStringFormat :: StringType s -> Maybe Text
-openAPIStringFormat = \case
-  StringTypePlain _ _ -> Nothing
-  StringTypeDay -> Just "date"
-  StringTypeZonedTime -> Just "date-time"
-  StringTypeUTCTime -> Just "date-time"
-  StringTypeLocalTime -> Nothing
-  StringTypeTimeOfDay -> Nothing
+openAPITimeFormat :: TimeType t -> Maybe Text
+openAPITimeFormat = \case
+  TimeTypeDay -> Just "date"
+  TimeTypeZonedTime -> Just "date-time"
+  TimeTypeUTCTime -> Just "date-time"
+  TimeTypeLocalTime -> Nothing
+  TimeTypeTimeOfDay -> Nothing
 
 -- | The OpenAPI 3.0 format of a number of the type that a 'NumberType' stands for, if it defines one.
 --

@@ -1,7 +1,8 @@
 MapCodec
   Nothing
-  (NumberCodec
+  (PrimitiveCodec
      Nothing
-     (NumberTypeIsScientific
-        (ScientificTypeIntegral IntegralTypeInt Nothing)
-        Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+     (PrimitiveTypeNumber
+        (NumberTypeIsScientific
+           (ScientificTypeIntegral IntegralTypeInt Nothing)
+           Bounds { boundsLower = Nothing , boundsUpper = Nothing })))

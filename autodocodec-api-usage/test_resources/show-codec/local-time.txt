@@ -1,4 +1,6 @@
 ReferenceCodec
   "LocalTime"
-  (StringCodec
-     (Docs [] Nothing (Just _)) (Just "LocalTime") StringTypeLocalTime)
+  (PrimitiveCodec
+     (Docs [] Nothing (Just _))
+     (Just "LocalTime")
+     (PrimitiveTypeTime TimeTypeLocalTime))

@@ -60,33 +60,7 @@ parseJSONContextVia codec_ context_ =
     go :: context -> Codec context void a -> JSON.Parser a
     go value = \case
       VoidCodec _ -> fail "Cannot decode a Void."
-      NullCodec _ ml -> case (value :: JSON.Value) of
-        Null -> coerce (pure () :: JSON.Parser ())
-        _ -> withLabel ml $ typeMismatch "Null" value
-      BoolCodec _ mname -> case mname of
-        Nothing -> coerce (parseJSON value :: JSON.Parser Bool)
-        Just name -> coerce $ withBool (T.unpack (unLabel name)) pure value
-      StringCodec _ mname t ->
-        -- aeson's parser for the type, so that the time types are read
-        -- exactly as aeson reads them.
-        coerce <$> parseStringOfType mname t value
-      NumberCodec _ mname t -> case value of
-        -- A value that isn't finite is a string: see 'numberTypeToJSON'.
-        JSON.String name
-          | NumberTypeIEEE754 ft o bounds <- t,
-            Just v <- nonFiniteFromText name ->
-              if v `elem` ieee754NonFinite o bounds
-                then pure (coerce (ieee754FromNonFinite ft v))
-                else fail $ unwords [show name, "isn't allowed for this", T.unpack (numberTypeName t)]
-        _ -> do
-          -- Parsed as a 'Scientific' first, so that @null@ isn't read as
-          -- @NaN@, but failing with the name of its own type.  Then aeson's
-          -- instance for the type checks its range, and only the codec's
-          -- own bounds are left to check.
-          s <- parseScientific (maybe (numberTypeName t) unLabel mname) value
-          case numberTypeCheck t s of
-            Left err -> fail err
-            Right n -> pure (coerce n)
+      PrimitiveCodec _ mname t -> coerce <$> parsePrimitive mname t (value :: JSON.Value)
       ArrayOfCodec _ mname ab c ->
         ( \f -> case mname of
             Nothing -> parseJSON value >>= f
@@ -180,29 +154,46 @@ withObjectLabel ml value p = case ml of
   Nothing -> p
   Just l -> withObject (T.unpack (unLabel l)) (const p) value
 
--- | Parse a @string@ value as the type that a 'StringType' stands for.
+-- | Parse a primitive value as the type that a 'PrimitiveType' stands for.
 --
 -- The text types are parsed as 'T.Text' and converted, so that they fail
 -- with aeson's message for 'T.Text'.  The time types are parsed with aeson's
--- parser for the type.
-parseStringOfType :: Maybe Label -> StringType s -> JSON.Value -> JSON.Parser s
-parseStringOfType mname t value =
-  let parseText bounds = do
-        text <- case mname of
-          Nothing -> parseJSON value
-          Just name -> withText (T.unpack (unLabel name)) pure value
-        either fail pure (checkStringBounds bounds text)
-      parseTime :: (FromJSON a) => JSON.Parser a
-      parseTime = case mname of
-        Nothing -> parseJSON value
-        Just name -> withText (T.unpack (unLabel name)) (const (parseJSON value)) value
-   in case t of
-        StringTypePlain p bounds -> plainStringFromText p <$> parseText bounds
-        StringTypeDay -> parseTime
-        StringTypeLocalTime -> parseTime
-        StringTypeUTCTime -> parseTime
-        StringTypeTimeOfDay -> parseTime
-        StringTypeZonedTime -> parseTime
+-- parser for the type, so that they are read exactly as aeson reads them.
+parsePrimitive :: Maybe Label -> PrimitiveType p -> JSON.Value -> JSON.Parser p
+parsePrimitive mname t value = case t of
+  PrimitiveTypeNull -> case value of
+    Null -> pure ()
+    _ -> withLabel mname $ typeMismatch "Null" value
+  PrimitiveTypeBool -> case mname of
+    Nothing -> parseJSON value
+    Just name -> withBool (T.unpack (unLabel name)) pure value
+  PrimitiveTypeString p bounds -> do
+    text <- case mname of
+      Nothing -> parseJSON value
+      Just name -> withText (T.unpack (unLabel name)) pure value
+    plainStringFromText p <$> either fail pure (checkStringBounds bounds text)
+  PrimitiveTypeTime tt -> withTimeType tt $ case mname of
+    Nothing -> parseJSON value
+    Just name -> withText (T.unpack (unLabel name)) (const (parseJSON value)) value
+  PrimitiveTypeNumber nt -> parseNumber mname nt value
+
+-- | Parse a @number@ value as the type that a 'NumberType' stands for.
+parseNumber :: Maybe Label -> NumberType n -> JSON.Value -> JSON.Parser n
+parseNumber mname t value = case value of
+  -- A value that isn't finite is a string: see 'numberTypeToJSON'.
+  JSON.String name
+    | NumberTypeIEEE754 ft o bounds <- t,
+      Just v <- nonFiniteFromText name ->
+        if v `elem` ieee754NonFinite o bounds
+          then pure (ieee754FromNonFinite ft v)
+          else fail $ unwords [show name, "isn't allowed for this", T.unpack (numberTypeName t)]
+  _ -> do
+    -- Parsed as a 'Scientific' first, so that @null@ isn't read as
+    -- @NaN@, but failing with the name of its own type.  Then aeson's
+    -- instance for the type checks its range, and only the codec's
+    -- own bounds are left to check.
+    s <- parseScientific (maybe (numberTypeName t) unLabel mname) value
+    either fail pure (numberTypeCheck t s)
 
 -- | The name of the type that a 'NumberType' stands for, to fail with when the codec has no name.
 numberTypeName :: NumberType n -> T.Text

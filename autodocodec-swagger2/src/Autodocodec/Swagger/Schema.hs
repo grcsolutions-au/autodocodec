@@ -81,49 +81,54 @@ declareDocumentation Documentation {..} = do
         | otherwise -> maybe (pure mempty) (inlineSchema (S.insert sn inlining)) (M.lookup sn docDefinitions)
       DocInline ds shape -> addDocs ds <$> goShape inlining shape
 
+    -- A string, with these length bounds and this format.
+    stringSchema :: StringBounds -> Maybe Text -> Declare (Definitions Schema) Schema
+    stringSchema sb fmt = do
+      s <- declareSchema (Proxy :: Proxy Text)
+      pure $
+        s
+          { _schemaParamSchema =
+              (_schemaParamSchema s)
+                { _paramSchemaMinLength = fromIntegral <$> boundsLower sb,
+                  _paramSchemaMaxLength = fromIntegral <$> boundsUpper sb,
+                  _paramSchemaFormat = fmt
+                }
+          }
+
     -- The schema of a part of the codec that isn't a reference, without its
     -- docs: see 'inlineSchema'.
     goShape :: Set SchemaName -> DocShape -> Declare (Definitions Schema) Schema
     goShape inlining = \case
-      DocNull ->
-        pure $
-          mempty
-            { _schemaParamSchema =
-                mempty
-                  { _paramSchemaType = Just SwaggerNull
-                  }
-            }
-      DocBool -> declareSchema (Proxy :: Proxy Bool)
-      DocString t -> do
-        s <- declareSchema (Proxy :: Proxy Text)
-        let sb = stringTypeBounds t
-        pure $
-          s
-            { _schemaParamSchema =
-                (_schemaParamSchema s)
-                  { _paramSchemaMinLength = fromIntegral <$> boundsLower sb,
-                    _paramSchemaMaxLength = fromIntegral <$> boundsUpper sb,
-                    _paramSchemaFormat = swaggerStringFormat t
-                  }
-            }
-      -- Swagger 2 has no 'oneOf', so only the number is documented, without
-      -- the values that aren't finite that it may decode: see
-      -- 'NumberTypeIEEE754'.  This is stricter than the codec.
-      DocNumber t -> do
-        s <- case t of
-          NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> declareSchema (Proxy :: Proxy Integer)
-          _ -> declareSchema (Proxy :: Proxy Scientific)
-        let Bounds {..} = numberTypeScientificBounds t
-        pure $
-          s
-            { _schemaParamSchema =
-                (_schemaParamSchema s)
-                  { _paramSchemaMinimum = boundsLower,
-                    _paramSchemaMaximum = boundsUpper,
-                    _paramSchemaMultipleOf = numberTypeScientificMultipleOf t,
-                    _paramSchemaFormat = swaggerNumberFormat t
-                  }
-            }
+      DocPrimitive pt -> case pt of
+        PrimitiveTypeNull ->
+          pure $
+            mempty
+              { _schemaParamSchema =
+                  mempty
+                    { _paramSchemaType = Just SwaggerNull
+                    }
+              }
+        PrimitiveTypeBool -> declareSchema (Proxy :: Proxy Bool)
+        PrimitiveTypeString _ bounds -> stringSchema bounds Nothing
+        PrimitiveTypeTime tt -> stringSchema emptyBounds (swaggerTimeFormat tt)
+        -- Swagger 2 has no 'oneOf', so only the number is documented, without
+        -- the values that aren't finite that it may decode: see
+        -- 'NumberTypeIEEE754'.  This is stricter than the codec.
+        PrimitiveTypeNumber t -> do
+          s <- case t of
+            NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> declareSchema (Proxy :: Proxy Integer)
+            _ -> declareSchema (Proxy :: Proxy Scientific)
+          let Bounds {..} = numberTypeScientificBounds t
+          pure $
+            s
+              { _schemaParamSchema =
+                  (_schemaParamSchema s)
+                    { _paramSchemaMinimum = boundsLower,
+                      _paramSchemaMaximum = boundsUpper,
+                      _paramSchemaMultipleOf = numberTypeScientificMultipleOf t,
+                      _paramSchemaFormat = swaggerNumberFormat t
+                    }
+              }
       DocMap c -> do
         itemsSchemaRef <- goRef inlining c
         pure $
@@ -298,9 +303,9 @@ declareSpecificSchemaRef mName s =
       when (not known) $ declare $ InsOrdHashMap.singleton n s
       pure $ Ref (Reference n)
 
--- | The Swagger 2 format of a string of the type that a 'StringType' stands for, if it defines one.
+-- | The Swagger 2 format of a string of the time type that a 'TimeType' stands for, if it defines one.
 --
--- The text types have no format.  Swagger 2 defines the same two time
+-- Swagger 2 defines the same two time
 -- formats as OpenAPI 3.0, @date@ and @date-time@, so the time types get the
 -- same formats as in autodocodec-openapi3:
 --
@@ -309,14 +314,13 @@ declareSpecificSchemaRef mName s =
 -- * A date and time, or a time of day, without an offset has no format,
 --   because a @date-time@ always has an offset.  The schema's name and
 --   example still show what it looks like.
-swaggerStringFormat :: StringType s -> Maybe Text
-swaggerStringFormat = \case
-  StringTypePlain _ _ -> Nothing
-  StringTypeDay -> Just "date"
-  StringTypeZonedTime -> Just "date-time"
-  StringTypeUTCTime -> Just "date-time"
-  StringTypeLocalTime -> Nothing
-  StringTypeTimeOfDay -> Nothing
+swaggerTimeFormat :: TimeType t -> Maybe Text
+swaggerTimeFormat = \case
+  TimeTypeDay -> Just "date"
+  TimeTypeZonedTime -> Just "date-time"
+  TimeTypeUTCTime -> Just "date-time"
+  TimeTypeLocalTime -> Nothing
+  TimeTypeTimeOfDay -> Nothing
 
 -- | The Swagger 2 format of a number of the type that a 'NumberType' stands for, if it defines one.
 --

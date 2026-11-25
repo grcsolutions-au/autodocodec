@@ -16,9 +16,9 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "text"
                        mempty
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                  (BimapCodec
@@ -27,11 +27,12 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "int"
                        mempty
-                       (NumberCodec
+                       (PrimitiveCodec
                           Nothing
-                          (NumberTypeIsScientific
-                             (ScientificTypeIntegral IntegralTypeInt Nothing)
-                             Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
+                          (PrimitiveTypeNumber
+                             (NumberTypeIsScientific
+                                (ScientificTypeIntegral IntegralTypeInt Nothing)
+                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
           )
         , ( "this"
           , BimapCodec
@@ -40,9 +41,9 @@ ReferenceCodec
               (RequiredKeyCodec
                  "text"
                  mempty
-                 (StringCodec
+                 (PrimitiveCodec
                     Nothing
-                    (StringTypePlain
+                    (PrimitiveTypeString
                        PlainStringTypeText
                        Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
           )
@@ -53,10 +54,11 @@ ReferenceCodec
               (RequiredKeyCodec
                  "int"
                  mempty
-                 (NumberCodec
+                 (PrimitiveCodec
                     Nothing
-                    (NumberTypeIsScientific
-                       (ScientificTypeIntegral IntegralTypeInt Nothing)
-                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
+                    (PrimitiveTypeNumber
+                       (NumberTypeIsScientific
+                          (ScientificTypeIntegral IntegralTypeInt Nothing)
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
           )
         ]))

@@ -1,7 +1,7 @@
 BimapCodec
   _
   _
-  (NullCodec
+  (PrimitiveCodec
      (Docs
         [ "This is the outermost outer comment\non multiple lines\nbecause we can.\n"
         , "This is the middle outer comment"
@@ -10,4 +10,5 @@ BimapCodec
         ]
         Nothing
         Nothing)
-     Nothing)
+     Nothing
+     PrimitiveTypeNull)

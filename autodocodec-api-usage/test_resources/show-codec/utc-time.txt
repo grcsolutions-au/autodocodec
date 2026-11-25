@@ -1,4 +1,6 @@
 ReferenceCodec
   "UTCTime"
-  (StringCodec
-     (Docs [] Nothing (Just _)) (Just "UTCTime") StringTypeUTCTime)
+  (PrimitiveCodec
+     (Docs [] Nothing (Just _))
+     (Just "UTCTime")
+     (PrimitiveTypeTime TimeTypeUTCTime))

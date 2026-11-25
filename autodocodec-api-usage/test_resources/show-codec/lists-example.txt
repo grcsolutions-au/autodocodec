@@ -16,11 +16,12 @@ ReferenceCodec
                        (ArrayOfCodec
                           Nothing
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }
-                          (NumberCodec
+                          (PrimitiveCodec
                              Nothing
-                             (NumberTypeIsScientific
-                                (ScientificTypeIntegral IntegralTypeInt Nothing)
-                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             (PrimitiveTypeNumber
+                                (NumberTypeIsScientific
+                                   (ScientificTypeIntegral IntegralTypeInt Nothing)
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
                     _
                     (Docs
                        [ "possibly empty list with omitted default empty list" ]
@@ -37,11 +38,12 @@ ReferenceCodec
                        (ArrayOfCodec
                           Nothing
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }
-                          (NumberCodec
+                          (PrimitiveCodec
                              Nothing
-                             (NumberTypeIsScientific
-                                (ScientificTypeIntegral IntegralTypeInt Nothing)
-                                Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
+                             (PrimitiveTypeNumber
+                                (NumberTypeIsScientific
+                                   (ScientificTypeIntegral IntegralTypeInt Nothing)
+                                   Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
                     _
                     (Docs
                        [ "possibly empty list with default empty list" ]
@@ -59,9 +61,9 @@ ReferenceCodec
                     (ArrayOfCodec
                        Nothing
                        Bounds { boundsLower = Just 1 , boundsUpper = Nothing }
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
         (BimapCodec
@@ -76,8 +78,8 @@ ReferenceCodec
                  (ArrayOfCodec
                     Nothing
                     Bounds { boundsLower = Just 1 , boundsUpper = Nothing }
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))

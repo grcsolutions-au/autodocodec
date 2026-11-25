@@ -94,13 +94,15 @@ toMultipartVia = flip go
       EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> goSingleValue a1 c1
         Right a2 -> goSingleValue a2 c2
-      NullCodec _ _ -> "null"
-      BoolCodec _ _ ->
-        case coerce a of
-          True -> "True"
-          False -> "False"
-      StringCodec _ _ st -> stringTypeToText st (coerce a)
-      NumberCodec _ _ t -> numberValueText t (coerce a)
+      PrimitiveCodec _ _ t -> case t of
+        PrimitiveTypeNull -> "null"
+        PrimitiveTypeBool ->
+          case coerce a of
+            True -> "True"
+            False -> "False"
+        PrimitiveTypeString p _ -> plainStringToText p (coerce a)
+        PrimitiveTypeTime tt -> timeTypeToText tt (coerce a)
+        PrimitiveTypeNumber nt -> numberValueText nt (coerce a)
       vc ->
         let value = toJSONVia vc a
          in case value of
@@ -222,6 +224,15 @@ fromMultipartVia = flip go
         [] -> Left "expected exactly one value, found none."
         _ -> Left $ concat ["expected exactly one value, found ", show (length ts), "."]
 
+    -- A value decoded from its text as JSON: as a string, or else as the JSON
+    -- that the text is.
+    viaJSON :: Text -> ValueCodec x b -> Either String b
+    viaJSON t vc = case JSON.parseEither (parseJSONVia vc) (JSON.String t) of
+      Right a -> Right a
+      Left _ -> do
+        value <- JSON.eitherDecode (LB.fromStrict (TE.encodeUtf8 t))
+        JSON.parseEither (parseJSONVia vc) value
+
     goSingleValue :: Text -> ValueCodec void a -> Either String a
     goSingleValue t = \case
       BimapCodec from _ c -> goSingleValue t c >>= from
@@ -245,21 +256,20 @@ fromMultipartVia = flip go
                     unwords ["Right: ", rErr]
                   ]
       ReferenceCodec _ vc -> goSingleValue t vc
-      NullCodec _ _ -> coerce $ case t of
-        "null" -> Right ()
-        _ -> Left $ "not 'null': " <> show t
-      BoolCodec _ _ -> coerce $ case t of
-        "false" -> Right False
-        "False" -> Right False
-        "true" -> Right True
-        "True" -> Right True
-        _ -> Left $ "Unknown bool: " <> show t
-      StringCodec _ _ st -> coerce <$> (checkStringBounds (stringTypeBounds st) t >>= stringTypeFromText st)
-      vc -> case JSON.parseEither (parseJSONVia vc) (JSON.String t) of
-        Right a -> Right a
-        Left _ -> do
-          value <- JSON.eitherDecode (LB.fromStrict (TE.encodeUtf8 t))
-          JSON.parseEither (parseJSONVia vc) value
+      vc@(PrimitiveCodec _ _ pt) -> case pt of
+        PrimitiveTypeNull -> coerce $ case t of
+          "null" -> Right ()
+          _ -> Left $ "not 'null': " <> show t
+        PrimitiveTypeBool -> coerce $ case t of
+          "false" -> Right False
+          "False" -> Right False
+          "true" -> Right True
+          "True" -> Right True
+          _ -> Left $ "Unknown bool: " <> show t
+        PrimitiveTypeString p bounds -> coerce . plainStringFromText p <$> checkStringBounds bounds t
+        PrimitiveTypeTime tt -> coerce <$> timeTypeFromText tt t
+        PrimitiveTypeNumber _ -> viaJSON t vc
+      vc -> viaJSON t vc
 
 lookupMInput :: Text -> MultipartData tag -> Either String (Maybe Text)
 lookupMInput iname = Right . fmap iValue . find ((== iname) . iName) . inputs

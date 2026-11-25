@@ -115,13 +115,22 @@ newtype KeyName = KeyName {unKeyName :: Text}
 type role Codec _ representational representational
 
 data Codec context input output where
-  -- | Encode '()' to the @null@ value, and decode @null@ as '()'.
-  NullCodec ::
-    (Coercible a (), Coercible b ()) =>
+  -- | Encode a value of the primitive JSON type that the 'PrimitiveType'
+  -- stands for, and decode one as it: @null@, a @boolean@, a @string@ or a
+  -- @number@.
+  --
+  -- The type @p@ doesn't appear in the result, so interpreters can't see it.
+  -- The 'PrimitiveType' is a runtime witness to it: matching on it tells the
+  -- compiler which type @p@ is.
+  PrimitiveCodec ::
+    (Coercible a p, Coercible b p) =>
     -- | Documentation: see 'Docs'.
     Docs a ->
     -- | The name of the type, for error messages: see 'Label'.
     Maybe Label ->
+    -- | The type of the value, with its bounds, which are checked and
+    -- documented
+    PrimitiveType p ->
     ValueCodec a b
   -- | Decode no value: a codec of a type with no values, like 'Void'.
   --
@@ -131,51 +140,6 @@ data Codec context input output where
     (Coercible a Void) =>
     -- | Documentation: see 'Docs'.
     Docs a ->
-    ValueCodec a b
-  -- | Encode a 'Bool' to a @boolean@ value, and decode a @boolean@ value as a 'Bool'.
-  BoolCodec ::
-    (Coercible a Bool, Coercible b Bool) =>
-    -- | Documentation: see 'Docs'.
-    Docs a ->
-    -- | The name of the type, for error messages: see 'Label'.
-    Maybe Label ->
-    ValueCodec a b
-  -- | Encode a value of the type that the 'StringType' stands for to a
-  -- @string@ value, and decode a @string@ value as one.
-  --
-  -- This is named after the primitive type "String" in json, not after the haskell type string.
-  --
-  -- The type @s@ doesn't appear in the result, so interpreters can't see it.
-  -- The 'StringType' is a runtime witness to it: matching on it tells the
-  -- compiler which type @s@ is, see 'withStringType'.
-  StringCodec ::
-    (Coercible a s, Coercible b s) =>
-    -- | Documentation: see 'Docs'.
-    Docs a ->
-    -- | The name of the type, for error messages: see 'Label'.
-    Maybe Label ->
-    -- | The type of the string, and its length bounds, these are checked and documented
-    StringType s ->
-    ValueCodec a b
-  -- | Encode a number of the type that the 'NumberType' stands for to a
-  -- @number@ value, and decode a @number@ value as one.
-  --
-  -- The type is an integer type, 'Scientific', 'Double' or 'Float'.
-  -- A @number@ value is decoded with aeson's instance for the type, which
-  -- checks its range, and then checked against the bounds in the
-  -- 'NumberType'.  These are only enforced at decoding time, not at
-  -- encoding-time.
-  --
-  -- As for 'StringCodec', the 'NumberType' is a runtime witness to the type
-  -- @n@, see 'withNumberType'.
-  NumberCodec ::
-    (Coercible a n, Coercible b n) =>
-    -- | Documentation: see 'Docs'.
-    Docs a ->
-    -- | The name of the type, for error messages: see 'Label'.
-    Maybe Label ->
-    -- | The type of the number, with its bounds
-    NumberType n ->
     ValueCodec a b
   -- | Encode a 'HashMap', and decode any 'HashMap'.
   HashMapCodec ::
@@ -365,7 +329,7 @@ data Codec context input output where
 -- These are checked and documented.
 type StringBounds = Bounds Word
 
--- | Which Haskell text type a 'StringTypePlain' string is: they are all
+-- | Which Haskell text type a 'PrimitiveTypeString' string is: they are all
 -- documented the same way, as a string of any text.
 data PlainStringType s where
   PlainStringTypeText :: PlainStringType Text
@@ -388,58 +352,67 @@ plainStringFromText = \case
   PlainStringTypeLazyText -> LT.fromStrict
   PlainStringTypeString -> T.unpack
 
--- | Which Haskell type a 'StringCodec' decodes a @string@ value as, and encodes it from.
+-- | Which primitive JSON value a 'PrimitiveCodec' encodes and decodes, and
+-- which Haskell type it is in.
 --
--- Interpreters match on this to find out the type, which 'StringCodec' hides:
--- see 'withStringType'.  The Aeson decoder and encoder use aeson's instances
--- for the type, and the schema generators use it to document the format of
--- the string.
+-- Interpreters match on this to find out the type, which 'PrimitiveCodec'
+-- hides.  The Aeson decoder and encoder use aeson's instances for the type,
+-- and the schema generators use it to document the value.
+data PrimitiveType p where
+  -- | @null@, as '()'
+  PrimitiveTypeNull :: PrimitiveType ()
+  -- | A @boolean@, as a 'Bool'
+  PrimitiveTypeBool :: PrimitiveType Bool
+  -- | A @string@ of any text, as the type that the 'PlainStringType' stands
+  -- for, with bounds on its length
+  PrimitiveTypeString :: !(PlainStringType s) -> !StringBounds -> PrimitiveType s
+  -- | A @string@ with a time, as the type that the 'TimeType' stands for
+  PrimitiveTypeTime :: !(TimeType t) -> PrimitiveType t
+  -- | A @number@, as the type that the 'NumberType' stands for, with its
+  -- bounds
+  PrimitiveTypeNumber :: !(NumberType n) -> PrimitiveType n
+
+deriving stock instance Show (PrimitiveType p)
+
+-- | Use the instances of the type that a 'PlainStringType' stands for.
+withPlainStringType :: PlainStringType s -> ((Show s, FromJSON s, ToJSON s) => r) -> r
+withPlainStringType t r = case t of
+  PlainStringTypeText -> r
+  PlainStringTypeLazyText -> r
+  PlainStringTypeString -> r
+
+-- | Which Haskell time type a 'PrimitiveTypeTime' string is.
 --
--- Only the text types have length bounds.  The time types are in the format
--- that aeson writes them in.
-data StringType s where
-  StringTypePlain :: !(PlainStringType s) -> !StringBounds -> StringType s
+-- They are in the format that aeson writes them in.
+data TimeType t where
   -- | A date, like @2016-07-22@
-  StringTypeDay :: StringType Day
+  TimeTypeDay :: TimeType Day
   -- | A date and time with no offset from UTC, like @2016-07-22T07:40:00@
-  StringTypeLocalTime :: StringType LocalTime
+  TimeTypeLocalTime :: TimeType LocalTime
   -- | A date and time in UTC, like @2016-07-22T00:00:00Z@
   --
   -- aeson accepts any offset when parsing one, and converts it to UTC.
-  StringTypeUTCTime :: StringType UTCTime
+  TimeTypeUTCTime :: TimeType UTCTime
   -- | A time of day with no offset from UTC, like @12:33:15@
-  StringTypeTimeOfDay :: StringType TimeOfDay
+  TimeTypeTimeOfDay :: TimeType TimeOfDay
   -- | A date and time with an offset from UTC, like @2016-07-22T07:40:00+03:00@
-  StringTypeZonedTime :: StringType ZonedTime
+  TimeTypeZonedTime :: TimeType ZonedTime
 
-deriving stock instance Show (StringType s)
+deriving stock instance Show (TimeType t)
 
--- | Use the instances of the type that a 'StringType' stands for.
-withStringType :: StringType s -> ((Show s, FromJSON s, ToJSON s) => r) -> r
-withStringType t r = case t of
-  StringTypePlain PlainStringTypeText _ -> r
-  StringTypePlain PlainStringTypeLazyText _ -> r
-  StringTypePlain PlainStringTypeString _ -> r
-  StringTypeDay -> r
-  StringTypeLocalTime -> r
-  StringTypeUTCTime -> r
-  StringTypeTimeOfDay -> r
-  StringTypeZonedTime -> r
-
--- | The length bounds of a 'StringType': 'emptyBounds' for the time types.
-stringTypeBounds :: StringType s -> StringBounds
-stringTypeBounds = \case
-  StringTypePlain _ b -> b
-  StringTypeDay -> emptyBounds
-  StringTypeLocalTime -> emptyBounds
-  StringTypeUTCTime -> emptyBounds
-  StringTypeTimeOfDay -> emptyBounds
-  StringTypeZonedTime -> emptyBounds
+-- | Use the instances of the type that a 'TimeType' stands for.
+withTimeType :: TimeType t -> ((Show t, FromJSON t, ToJSON t) => r) -> r
+withTimeType t r = case t of
+  TimeTypeDay -> r
+  TimeTypeLocalTime -> r
+  TimeTypeUTCTime -> r
+  TimeTypeTimeOfDay -> r
+  TimeTypeZonedTime -> r
 
 -- | Check the text of a string against its length bounds.
 --
 -- Decoders check the text before turning it into the type that a
--- 'StringType' stands for, see 'stringTypeBounds'.
+-- 'PlainStringType' stands for.
 --
 -- The length is only looked at if there is a bound, and only as far as the
 -- bound, so a long string isn't counted to its end to check a small upper
@@ -450,39 +423,19 @@ stringTypeBounds = \case
 checkStringBounds :: StringBounds -> Text -> Either String Text
 checkStringBounds bounds s = s <$ checkLength bounds (compareLengthWith (T.compareLength s)) ("String " <> show s)
 
--- | The text of a string, as aeson writes it.
+-- | The text of a time, as aeson writes it.
 --
 -- For interpreters that work with the text of a string rather than JSON, like
 -- the YAML encoder.
-stringTypeToText :: StringType s -> s -> Text
-stringTypeToText t s = case t of
-  StringTypePlain p _ -> plainStringToText p s
-  StringTypeDay -> aesonText s
-  StringTypeLocalTime -> aesonText s
-  StringTypeUTCTime -> aesonText s
-  StringTypeTimeOfDay -> aesonText s
-  StringTypeZonedTime -> aesonText s
-  where
-    aesonText :: (ToJSON a) => a -> Text
-    aesonText a = case JSON.toJSON a of
-      JSON.String text -> text
-      -- aeson writes every time type as a string.
-      v -> error $ "stringTypeToText: aeson did not write a string, but " <> show v
+timeTypeToText :: TimeType t -> t -> Text
+timeTypeToText t a = withTimeType t $ case JSON.toJSON a of
+  JSON.String text -> text
+  -- aeson writes every time type as a string.
+  v -> error $ "timeTypeToText: aeson did not write a string, but " <> show v
 
--- | Read a string of the type that a 'StringType' stands for from its text, as aeson does.
---
--- This doesn't check the length bounds: see 'checkStringBounds'.
-stringTypeFromText :: StringType s -> Text -> Either String s
-stringTypeFromText t text = case t of
-  StringTypePlain p _ -> Right (plainStringFromText p text)
-  StringTypeDay -> fromAesonText
-  StringTypeLocalTime -> fromAesonText
-  StringTypeUTCTime -> fromAesonText
-  StringTypeTimeOfDay -> fromAesonText
-  StringTypeZonedTime -> fromAesonText
-  where
-    fromAesonText :: (FromJSON a) => Either String a
-    fromAesonText = JSON.parseEither JSON.parseJSON (JSON.String text)
+-- | Read a time of the type that a 'TimeType' stands for from its text, as aeson does.
+timeTypeFromText :: TimeType t -> Text -> Either String t
+timeTypeFromText t text = withTimeType t $ JSON.parseEither JSON.parseJSON (JSON.String text)
 
 -- | Bounds on the number of items in an array, both inclusive.
 --
@@ -532,7 +485,7 @@ compareLengthWith compareTo n
 -- made, so it always fits the codec.
 --
 -- Formats aren't here, because they say what the value looks like: see
--- 'StringType'.
+-- 'TimeType'.
 data Docs a = Docs
   { -- | Human-readable descriptions, outermost first
     docsDescriptions :: [Text],
@@ -694,10 +647,10 @@ floatingTypeName = \case
   FloatingTypeDouble -> "Double"
   FloatingTypeFloat -> "Float"
 
--- | Which Haskell type a 'NumberCodec' decodes a @number@ value as, and
--- encodes it from, with its bounds.
+-- | Which Haskell type a 'PrimitiveTypeNumber' decodes a @number@ value as,
+-- and encodes it from, with its bounds.
 --
--- 'NumberCodec' hides the type, so interpreters match on this to find out
+-- 'PrimitiveCodec' hides the type, so interpreters match on this to find out
 -- which type it is: see 'withNumberType'.
 data NumberType n where
   -- | A number of a type whose every value is a 'Scientific': an integer
@@ -1175,13 +1128,10 @@ showCodecABit = ($ "") . (`evalState` S.empty) . go 0
   where
     go :: Int -> Codec context input output -> State (Set Text) ShowS
     go d = \case
-      NullCodec ds ml -> pure $ showParen (d > 10) $ showString "NullCodec " . showsDocs ds . showsPrec 11 ml
+      PrimitiveCodec ds mName t -> pure $ showParen (d > 10) $ showString "PrimitiveCodec " . showsDocs ds . showsPrec 11 mName . showString " " . showsPrec 11 t
       VoidCodec ds
         | nullDocs ds -> pure $ showString "VoidCodec"
         | otherwise -> pure $ showParen (d > 10) $ showString "VoidCodec " . showsDocsValue ds
-      BoolCodec ds mName -> pure $ showParen (d > 10) $ showString "BoolCodec " . showsDocs ds . showsPrec 11 mName
-      StringCodec ds mName t -> pure $ showParen (d > 10) $ showString "StringCodec " . showsDocs ds . showsPrec 11 mName . showString " " . showsPrec 11 t
-      NumberCodec ds mName t -> pure $ showParen (d > 10) $ showString "NumberCodec " . showsDocs ds . showsPrec 11 mName . showString " " . showsPrec 11 t
       ArrayOfCodec ds mName ab c -> (\s -> showParen (d > 10) $ showString "ArrayOfCodec " . showsDocs ds . showsPrec 11 mName . showString " " . showsPrec 11 ab . showString " " . s) <$> go 11 c
       ObjectOfCodec ds mName oc -> (\s -> showParen (d > 10) $ showString "ObjectOfCodec " . showsDocs ds . showsPrec 11 mName . showString " " . s) <$> go 11 oc
       ValueCodec ds
@@ -2028,11 +1978,8 @@ optionalFieldOrNullWith' key c = orNullHelper $ OptionalKeyCodec (KeyName key) (
 -- a named schema has the same docs.
 annotateCodec :: Docs input -> ValueCodec input output -> ValueCodec input output
 annotateCodec ds = \case
-  NullCodec ds' l -> NullCodec (ds <> ds') l
+  PrimitiveCodec ds' l t -> PrimitiveCodec (ds <> ds') l t
   VoidCodec ds' -> VoidCodec (ds <> ds')
-  BoolCodec ds' l -> BoolCodec (ds <> ds') l
-  StringCodec ds' l t -> StringCodec (ds <> ds') l t
-  NumberCodec ds' l t -> NumberCodec (ds <> ds') l t
   ArrayOfCodec ds' l ab c -> ArrayOfCodec (ds <> ds') l ab c
   ObjectOfCodec ds' l oc -> ObjectOfCodec (ds <> ds') l oc
   HashMapCodec ds' l c -> HashMapCodec (ds <> ds') l c
@@ -2193,11 +2140,11 @@ valueCodec = ValueCodec mempty
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'NullCodec'.
+-- This is a forward-compatible version of 'PrimitiveCodec' for @null@.
 --
--- > nullCodec = NullCodec mempty Nothing
+-- > nullCodec = PrimitiveCodec mempty Nothing PrimitiveTypeNull
 nullCodec :: JSONCodec ()
-nullCodec = NullCodec mempty Nothing
+nullCodec = PrimitiveCodec mempty Nothing PrimitiveTypeNull
 
 -- | Codec for 'Void', which has no values
 --
@@ -2228,11 +2175,11 @@ voidCodec = VoidCodec mempty
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'BoolCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @boolean@, without a name.
 --
--- > boolCodec = BoolCodec mempty Nothing
+-- > boolCodec = PrimitiveCodec mempty Nothing PrimitiveTypeBool
 boolCodec :: JSONCodec Bool
-boolCodec = BoolCodec mempty Nothing
+boolCodec = PrimitiveCodec mempty Nothing PrimitiveTypeBool
 
 -- | Codec for text values
 --
@@ -2245,11 +2192,11 @@ boolCodec = BoolCodec mempty Nothing
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'StringCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @string@, without a name.
 --
--- > textCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeText emptyBounds)
+-- > textCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeString PlainStringTypeText emptyBounds)
 textCodec :: JSONCodec Text
-textCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeText emptyBounds)
+textCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeString PlainStringTypeText emptyBounds)
 
 -- | Codec for 'Text' values with bounds
 --
@@ -2265,7 +2212,7 @@ textCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeText empt
 -- >>> JSON.parseMaybe (parseJSONVia (textWithBoundsCodec (Bounds (Just 1) (Just 4)))) (String "hello")
 -- Nothing
 textWithBoundsCodec :: StringBounds -> JSONCodec Text
-textWithBoundsCodec bounds = StringCodec mempty Nothing (StringTypePlain PlainStringTypeText bounds)
+textWithBoundsCodec bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeString PlainStringTypeText bounds)
 
 -- | Codec for 'String' values
 --
@@ -2288,7 +2235,7 @@ textWithBoundsCodec bounds = StringCodec mempty Nothing (StringTypePlain PlainSt
 --
 -- This is a 'String' version of 'textCodec'.
 stringCodec :: JSONCodec String
-stringCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeString emptyBounds)
+stringCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeString PlainStringTypeString emptyBounds)
 
 -- | Codec for 'String' values with bounds
 --
@@ -2317,7 +2264,7 @@ stringCodec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeString 
 --
 -- This is a 'String' version of 'textWithBoundsCodec'.
 stringWithBoundsCodec :: StringBounds -> JSONCodec String
-stringWithBoundsCodec bounds = StringCodec mempty Nothing (StringTypePlain PlainStringTypeString bounds)
+stringWithBoundsCodec bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeString PlainStringTypeString bounds)
 
 -- | Codec for 'Scientific' values
 --
@@ -2344,11 +2291,11 @@ stringWithBoundsCodec bounds = StringCodec mempty Nothing (StringTypePlain Plain
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'NumberCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @number@, without a name.
 --
--- > scientificCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) emptyBounds)
+-- > scientificCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific Nothing) emptyBounds))
 scientificCodec :: JSONCodec Scientific
-scientificCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) emptyBounds)
+scientificCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific Nothing) emptyBounds))
 
 -- | Codec for 'Integer' values
 --
@@ -2370,13 +2317,13 @@ scientificCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (Scientific
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'NumberCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @number@, without a name.
 --
--- > integerCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) emptyBounds)
+-- > integerCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) emptyBounds))
 --
 -- For a codec without this protection, see 'unsafeUnboundedIntegerCodec'.
 integerCodec :: JSONCodec Integer
-integerCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) emptyBounds)
+integerCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) emptyBounds))
 
 -- | A codec for 'Natural' values.
 --
@@ -2396,7 +2343,7 @@ integerCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTyp
 -- >>> JSON.parseMaybe (parseJSONVia naturalCodec) (Number (scientific 1 100000000))
 -- Nothing
 naturalCodec :: JSONCodec Natural
-naturalCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeNatural Nothing) emptyBounds)
+naturalCodec = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeNatural Nothing) emptyBounds))
 
 -- | Codec for 'Scientific' values with bounds
 --
@@ -2428,11 +2375,11 @@ naturalCodec = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTyp
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'NumberCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @number@, without a name.
 --
--- > scientificWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) bounds)
+-- > scientificWithBoundsCodec bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific Nothing) bounds))
 scientificWithBoundsCodec :: Bounds Scientific -> JSONCodec Scientific
-scientificWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific Nothing) bounds)
+scientificWithBoundsCodec bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific Nothing) bounds))
 
 -- | Codec for 'Integer' values with bounds
 --
@@ -2451,11 +2398,11 @@ scientificWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScien
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'NumberCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @number@, without a name.
 --
--- > integerWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) bounds)
+-- > integerWithBoundsCodec bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) bounds))
 integerWithBoundsCodec :: Bounds Integer -> JSONCodec Integer
-integerWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) bounds)
+integerWithBoundsCodec bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeIntegral IntegralTypeInteger Nothing) bounds))
 
 -- | Codec for integers of the type that an 'IntegralType' stands for, with
 -- bounds that narrow its range, and a number that it must be a multiple of
@@ -2474,11 +2421,11 @@ integerWithBoundsCodec bounds = NumberCodec mempty Nothing (NumberTypeIsScientif
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'NumberCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @number@, without a name.
 --
--- > integralCodecWith t bounds multipleOf = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral t multipleOf) bounds)
+-- > integralCodecWith t bounds multipleOf = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeIntegral t multipleOf) bounds))
 integralCodecWith :: IntegralType i -> Bounds i -> Maybe i -> JSONCodec i
-integralCodecWith t bounds multipleOf = NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeIntegral t multipleOf) bounds)
+integralCodecWith t bounds multipleOf = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeIntegral t multipleOf) bounds))
 
 -- | Codec for a 'Double' or 'Float' within bounds, which also decodes and
 -- documents the values that aren't finite that the options allow.
@@ -2506,11 +2453,11 @@ integralCodecWith t bounds multipleOf = NumberCodec mempty Nothing (NumberTypeIs
 --
 -- ==== API Note
 --
--- This is a forward-compatible version of 'NumberCodec' without a name.
+-- This is a forward-compatible version of 'PrimitiveCodec' for a @number@, without a name.
 --
--- > realCodec t options bounds = NumberCodec mempty Nothing (NumberTypeIEEE754 t options bounds)
+-- > realCodec t options bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIEEE754 t options bounds))
 realCodec :: FloatingType f -> NonFiniteOptions -> Bounds (Finite f) -> JSONCodec f
-realCodec t options bounds = NumberCodec mempty Nothing (NumberTypeIEEE754 t options bounds)
+realCodec t options bounds = PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIEEE754 t options bounds))
 
 -- | Codec for 'Double' values
 --

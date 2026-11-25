@@ -67,12 +67,14 @@ valueCodecNixOptionTypeWithin within = fmap simplifyOptionType . go
     mTyp = fromMaybe $ OptionTypeSimple "lib.types.anything"
     go :: ValueCodec input output -> Maybe OptionType
     go = \case
-      NullCodec _ _ -> Just OptionTypeNull
-      -- An enum of no values: Nix accepts no value for it.
+      PrimitiveCodec _ _ t -> Just $ case t of
+        PrimitiveTypeNull -> OptionTypeNull
+        PrimitiveTypeBool -> OptionTypeSimple "lib.types.bool"
+        PrimitiveTypeString {} -> OptionTypeSimple "lib.types.str"
+        PrimitiveTypeTime {} -> OptionTypeSimple "lib.types.str"
+        PrimitiveTypeNumber nt -> numberTypeNixType nt -- TODO bounds?
+        -- An enum of no values: Nix accepts no value for it.
       VoidCodec _ -> Just (OptionTypeEnum [])
-      BoolCodec _ _ -> Just $ OptionTypeSimple "lib.types.bool"
-      StringCodec {} -> Just $ OptionTypeSimple "lib.types.str"
-      NumberCodec _ _ t -> Just $ numberTypeNixType t -- TODO bounds?
       HashMapCodec _ _ c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
       MapCodec _ _ c -> Just $ OptionTypeAttrsOf $ mTyp $ go c
       ValueCodec _ -> Just (OptionTypeSimple "lib.types.unspecified")
@@ -327,9 +329,16 @@ valueCodecComments c =
   docsDescriptions (codecDocs c) ++ case c of
     BimapCodec _ _ c' -> valueCodecComments c'
     ReferenceCodec _ c' -> valueCodecComments c'
-    EitherCodec _ _ (NullCodec _ _) c' -> valueCodecComments c'
-    EitherCodec _ _ c' (NullCodec _ _) -> valueCodecComments c'
+    EitherCodec _ _ c1 c2
+      | isNullCodec c1 -> valueCodecComments c2
+      | isNullCodec c2 -> valueCodecComments c1
     _ -> []
+
+-- | Whether a codec is @null@, as in 'maybeCodec'.
+isNullCodec :: ValueCodec input output -> Bool
+isNullCodec = \case
+  PrimitiveCodec _ _ PrimitiveTypeNull -> True
+  _ -> False
 
 -- | The example on a value codec, for the option's @example@.
 --
@@ -341,8 +350,9 @@ valueCodecExample c =
   docsExample (codecDocs c) <|> case c of
     BimapCodec _ _ c' -> valueCodecExample c'
     ReferenceCodec _ c' -> valueCodecExample c'
-    EitherCodec _ _ (NullCodec _ _) c' -> valueCodecExample c'
-    EitherCodec _ _ c' (NullCodec _ _) -> valueCodecExample c'
+    EitherCodec _ _ c1 c2
+      | isNullCodec c1 -> valueCodecExample c2
+      | isNullCodec c2 -> valueCodecExample c1
     _ -> Nothing
 
 data Option = Option

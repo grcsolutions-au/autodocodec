@@ -13,15 +13,16 @@ This is a breaking change: the names and docs of a codec have moved.
   * Code that adds docs with `<?>`, `<??>`, `commentCodec` or `withTitle` is
     unaffected: these now use `annotateCodec`.
   * Code that builds a constructor should add `mempty` docs, like
-    `BoolCodec mempty Nothing`, or use a function like `boolCodec`.
+    `PrimitiveCodec mempty Nothing PrimitiveTypeBool`, or use a function like
+    `boolCodec`.
   * Code that matches on a constructor should add a pattern for the docs, and
     can read them with `codecDocs` from `Autodocodec.Document`.
   * Docs on a mapping are docs of the codec inside it, and docs on a
     reference are docs of what it names: see `annotateCodec`.
-* The `Maybe Text` name of the primitive codecs, like `BoolCodec`, is now a
-  `Maybe Label`: only the name of the type for decoding errors, like
-  "parsing Example failed".  It isn't documentation any more.  `NullCodec`,
-  `HashMapCodec` and `MapCodec` have one too.
+* The `Maybe Text` name of the primitive codecs is now a `Maybe Label`: only
+  the name of the type for decoding errors, like "parsing Example failed".
+  It isn't documentation any more.  The null codec, `HashMapCodec` and
+  `MapCodec` have one too.
 * A schema's name is only a `ReferenceCodec`, with a `SchemaName`.  `object`
   makes one, around an `ObjectOfCodec` with a `Label` of the same name, so
   every named object is a named schema.
@@ -31,8 +32,28 @@ This is a breaking change: the names and docs of a codec have moved.
 
 The primitive codecs have changed too, which is also a breaking change:
 
-* `IntegerCodec` is gone: an integer is a `NumberCodec` too.
-  `NumberCodec` now holds a `NumberType` instead of its bounds: the Haskell
+* `NullCodec`, `BoolCodec`, `StringCodec` and `NumberCodec` are now one
+  `PrimitiveCodec`, with `Docs`, a `Maybe Label` and a `PrimitiveType`: the
+  Haskell type that the value is decoded as.
+
+  | 0.7.0.0                    | Now                                                    |
+  | -------------------------- | ------------------------------------------------------ |
+  | `NullCodec`                | `PrimitiveCodec ds l PrimitiveTypeNull`                |
+  | `BoolCodec name`           | `PrimitiveCodec ds l PrimitiveTypeBool`                |
+  | `StringCodec name bounds`  | `PrimitiveCodec ds l (PrimitiveTypeString p bounds)`   |
+  | The `Day` codec            | `PrimitiveCodec ds l (PrimitiveTypeTime TimeTypeDay)`  |
+  | `NumberCodec name bounds`  | `PrimitiveCodec ds l (PrimitiveTypeNumber t)`          |
+  | `IntegerCodec name bounds` | `PrimitiveCodec ds l (PrimitiveTypeNumber t)`          |
+
+  Here `ds` is the `Docs`, `l` the `Maybe Label`, `p` a `PlainStringType`
+  and `t` a `NumberType`.
+
+  Code that builds one of these with the constructor should use a function
+  like `nullCodec`, `boolCodec` or `textCodec` instead.
+  Code that matches on one should match `PrimitiveCodec _ _ pt`, and match
+  `pt` on its constructors, as below.
+* `IntegerCodec` is gone: an integer is a number too.
+  `PrimitiveTypeNumber` holds a `NumberType` instead of bounds: the Haskell
   type that the number is decoded as, with its `Bounds`:
   * `NumberTypeIsScientific` holds a `ScientificType`, a type whose every
     value is a `Scientific`, and `Bounds` of that type:
@@ -64,23 +85,25 @@ The primitive codecs have changed too, which is also a breaking change:
     `scientificWithBoundsCodec`, `doubleCodec`, `floatCodec` or
     `realCodec` instead.
   * Code that matches on `IntegerCodec _ bounds` or `NumberCodec _ bounds`
-    should match `NumberCodec _ _ t`, and match `t` on
-    `NumberTypeIsScientific` and `NumberTypeIEEE754` to get its bounds.  It
+    should match `PrimitiveCodec _ _ (PrimitiveTypeNumber t)`, and match `t`
+    on `NumberTypeIsScientific` and `NumberTypeIEEE754` to get its bounds.  It
     can use `withNumberType t` to use the instances of the type,
     `numberTypeScientificBounds t` to get the bounds as `Scientific`s, and
     match `ScientificTypeIntegral` to tell an integer apart.
-* `StringCodec` now holds a `StringType` instead of `StringBounds`: the
-  Haskell type that the string is decoded as.
-  The text types are `StringTypePlain`, which holds a `PlainStringType`
-  (`PlainStringTypeText`, `PlainStringTypeLazyText` or
-  `PlainStringTypeString`) and the `StringBounds`.
-  The time types, like `StringTypeDay`, are read and written as aeson does,
-  and the schema generators use them to document the format of the string.
+* A string is a `PrimitiveTypeString` or a `PrimitiveTypeTime`, which say
+  the Haskell type that the string is decoded as.
+  `PrimitiveTypeString` holds a `PlainStringType` (`PlainStringTypeText`,
+  `PlainStringTypeLazyText` or `PlainStringTypeString`) and the
+  `StringBounds`.
+  `PrimitiveTypeTime` holds a `TimeType`, like `TimeTypeDay`.  The time types
+  are read and written as aeson does, and the schema generators use them to
+  document the format of the string.
   * Code that builds one with the constructor should use `textCodec`,
     `textWithBoundsCodec`, `stringCodec` or `stringWithBoundsCodec` instead.
-  * Code that matches on `StringCodec _ bounds` should match `StringCodec _ t`
-    and use `stringTypeBounds t`, or `stringTypeToText` and
-    `stringTypeFromText` to work with its text.
+  * Code that matches on `StringCodec _ bounds` should match
+    `PrimitiveCodec _ _ (PrimitiveTypeString _ bounds)`, and
+    `PrimitiveCodec _ _ (PrimitiveTypeTime t)` for the time types, using
+    `timeTypeToText t` and `timeTypeFromText t` to work with their text.
 * `ArrayOfCodec` has a new `ArrayBounds` parameter, after the name.
   Code that builds one with the constructor should use `vectorCodec` or
   `vectorWithBoundsCodec` instead.
@@ -108,8 +131,9 @@ The primitive codecs have changed too, which is also a breaking change:
 * `annotateKey`, `withKeyTitle` and `withKeyExample`, which add docs to the
   key of a field.
 * `Label`, `SchemaName` and `KeyName`: see above.
-* `NumberType`, the types a `NumberCodec` can decode a number as, with their
-  bounds, along with `withNumberType`, `numberTypeScientificBounds`,
+* `PrimitiveCodec` and `PrimitiveType`: see above.
+* `NumberType`, the types a `PrimitiveTypeNumber` can decode a number as,
+  with their bounds, along with `withNumberType`, `numberTypeScientificBounds`,
   `numberTypeScientificMultipleOf` and `numberTypeCheck`.
 * `ScientificType`, the types of a `NumberTypeIsScientific`, along with
   `withScientificType`, `scientificTypeToScientific`,
@@ -177,9 +201,10 @@ The primitive codecs have changed too, which is also a breaking change:
   `numberTypeToEncoding` writes a `Scientific`, `Double` or `Float` in this
   form, like `1`, `1.5e+300` or `1e+1000000000`.  aeson writes the numbers in
   a `Value` itself, so `toJSON` may give other text for them.
-* `StringType`, the types a `StringCodec` can decode a string as, along with
-  `withStringType`, `stringTypeBounds`,
-  `stringTypeToText` and `stringTypeFromText`.
+* `PlainStringType` and `withPlainStringType`, the text types of a
+  `PrimitiveTypeString`.
+* `TimeType`, the time types of a `PrimitiveTypeTime`, along with
+  `withTimeType`, `timeTypeToText` and `timeTypeFromText`.
 * `ArrayBounds`, bounds on the number of items in an array, which are checked
   during decoding and documented, along with `checkArrayBounds`.
   It is `Bounds Word`, as `StringBounds` is.
@@ -196,7 +221,8 @@ The primitive codecs have changed too, which is also a breaking change:
   instead of documentation, which says where in the codec and why:
   `renderDocError` writes it as a message.
   A `DocValue` is a `DocReference` to a named schema, or a `DocInline` with
-  the `Docs` of that part of the codec and its `DocShape`, like `DocString`.
+  the `Docs` of that part of the codec and its `DocShape`, like
+  `DocPrimitive`, which holds the `PrimitiveType` of a `PrimitiveCodec`.
   These return a `Documentation`: the tree, `docRoot`, and the definitions
   of its named schemas, `docDefinitions`, by `SchemaName`.  The tree refers
   to each named schema with a `DocReference`, so a named schema that refers
@@ -204,7 +230,7 @@ The primitive codecs have changed too, which is also a breaking change:
   The JSON Schema, YAML schema, OpenAPI 3 and Swagger 2 generators render
   this tree instead of walking the codec themselves.
   `discriminatedBranches` lists the choices in the order of their
-  discriminator values, and the `NumberType` of a `DocNumber` has no
+  discriminator values, and the `NumberType` of a `DocPrimitive` has no
   `multipleOf` of `0`, which isn't checked.
 
 ### Removed
@@ -212,7 +238,7 @@ The primitive codecs have changed too, which is also a breaking change:
 * `guessIntegerBoundsSymbolic`, `guessIntegerSymbolic`, `IntegerBoundsSymbolic`
   and `IntegerSymbolic`.
   They guessed the size of an integer type from its bounds: use the
-  `IntegralType` of the `NumberCodec` instead.
+  `IntegralType` of the `PrimitiveTypeNumber` instead.
 
 ### Changed
 
@@ -228,10 +254,10 @@ The primitive codecs have changed too, which is also a breaking change:
   Strings of another length fail with the string bounds error message.
 * The time codecs are now named schemas (for example `named "Day"`), with
   a `Label` of the same name, instead of commented, have an example, and are
-  `StringCodec`s of their own `StringType`, read and written by aeson's
+  `PrimitiveCodec`s of their own `TimeType`, read and written by aeson's
   instances for the type.
 * The `Int`, `Int8`–`Int64`, `Word`, `Word8`–`Word64`, `Natural` and `Integer`
-  codecs are now `NumberCodec`s of their own `IntegralType`, decoded and
+  codecs are now `PrimitiveCodec`s of their own `IntegralType`, decoded and
   encoded by aeson's instances for the type, instead of `Integer` codecs
   converted with `fromIntegral`.
   They are documented with the same range as before.
@@ -240,8 +266,8 @@ The primitive codecs have changed too, which is also a breaking change:
   underflow 200.0`, and a codec without a name fails with the name of its
   type, like `parsing Int failed, expected Number`, instead of `parsing
   Scientific failed`.
-* The `String` and lazy `Text` codecs are now `StringCodec`s of their own
-  `StringType`.
+* The `String` and lazy `Text` codecs are now `PrimitiveCodec`s of their own
+  `PlainStringType`.
 * `nonEmptyCodec` now has `ArrayBounds` of at least one item, so it documents
   `minItems: 1`.
   An empty list now fails with the array bounds error message.

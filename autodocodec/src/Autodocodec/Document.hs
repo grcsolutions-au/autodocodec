@@ -78,20 +78,14 @@ data DocValue
 -- | The documentation of a value codec that isn't a reference, without its
 -- docs: see 'DocInline'.
 data DocShape
-  = -- | 'NullCodec'
-    DocNull
+  = -- | 'PrimitiveCodec', with its own bounds in its 'PrimitiveType'.
+    --
+    -- See 'numberTypeScientificBounds' for the bounds of a number with the
+    -- range of its type.  A @multipleOf@ of @0@, which 'checkMultipleOf'
+    -- doesn't check, is 'Nothing'.
+    forall p. DocPrimitive (PrimitiveType p)
   | -- | 'ValueCodec': any value
     DocAny
-  | -- | 'BoolCodec'
-    DocBool
-  | -- | 'StringCodec'
-    forall s. DocString (StringType s)
-  | -- | 'NumberCodec', with its own bounds in its 'NumberType'.
-    --
-    -- See 'numberTypeScientificBounds' for its bounds with the range of its
-    -- type.  A @multipleOf@ of @0@, which 'checkMultipleOf'
-    -- doesn't check, is 'Nothing'.
-    forall n. DocNumber (NumberType n)
   | -- | 'ArrayOfCodec', with its items
     DocArray ArrayBounds DocValue
   | -- | 'HashMapCodec' and 'MapCodec', with their values
@@ -106,14 +100,11 @@ data DocShape
     DocUnion Union DocValue DocValue
 
 -- | Shown as the derived instance would be.  It can't be derived, because
--- 'DocString' and 'DocNumber' hide their types.
+-- 'DocPrimitive' hides its type.
 instance Show DocShape where
   showsPrec d = \case
-    DocNull -> con "DocNull" []
+    DocPrimitive t -> con "DocPrimitive" [arg t]
     DocAny -> con "DocAny" []
-    DocBool -> con "DocBool" []
-    DocString t -> con "DocString" [arg t]
-    DocNumber t -> con "DocNumber" [arg t]
     DocArray ab v -> con "DocArray" [arg ab, arg v]
     DocMap v -> con "DocMap" [arg v]
     DocObjectOf o -> con "DocObjectOf" [arg o]
@@ -279,11 +270,8 @@ valueReferences :: DocValue -> [SchemaName]
 valueReferences = \case
   DocReference n -> [n]
   DocInline _ shape -> case shape of
-    DocNull -> []
+    DocPrimitive _ -> []
     DocAny -> []
-    DocBool -> []
-    DocString _ -> []
-    DocNumber _ -> []
     DocArray _ v -> valueReferences v
     DocMap v -> valueReferences v
     DocObjectOf o -> objectReferences o
@@ -322,11 +310,8 @@ attempt = lift . runExceptT
 
 goValue :: ValueCodec input output -> Walk DocValue
 goValue c0 = case c0 of
-  NullCodec ds _ -> pure $ DocInline (encoded ds) DocNull
+  PrimitiveCodec ds _ t -> pure $ DocInline (encoded ds) (DocPrimitive (documentedPrimitive t))
   VoidCodec ds -> throwError $ DocErrorVoid (encoded ds)
-  BoolCodec ds _ -> pure $ DocInline (encoded ds) DocBool
-  StringCodec ds _ t -> pure $ DocInline (encoded ds) (DocString t)
-  NumberCodec ds _ t -> pure $ DocInline (encoded ds) (DocNumber (withoutZeroMultiple t))
   ArrayOfCodec ds _ ab c -> do
     items <- attempt (goValue c)
     case items of
@@ -395,11 +380,8 @@ withOuterDocs ds = \case
 codecDocs :: ValueCodec input output -> Docs JSON.Value
 codecDocs c =
   toJSONVia c <$> case c of
-    NullCodec ds _ -> ds
+    PrimitiveCodec ds _ _ -> ds
     VoidCodec ds -> ds
-    BoolCodec ds _ -> ds
-    StringCodec ds _ _ -> ds
-    NumberCodec ds _ _ -> ds
     ArrayOfCodec ds _ _ _ -> ds
     ObjectOfCodec ds _ _ -> ds
     HashMapCodec ds _ _ -> ds
@@ -473,7 +455,7 @@ goKeys = \case
 -- | Whether a value is @null@, with no docs, as in 'maybeCodec'.
 isBareNull :: DocValue -> Bool
 isBareNull = \case
-  DocInline ds DocNull -> nullDocs ds
+  DocInline ds (DocPrimitive PrimitiveTypeNull) -> nullDocs ds
   _ -> False
 
 -- | The choices of a value, if it is a 'DocUnion' of the given 'Union' with no
@@ -511,6 +493,16 @@ discriminatedBranch pn value o =
 -- | The choices of a 'DocDiscriminatedUnion', with their discriminator properties: see 'discriminatedBranch'.
 discriminatedBranches :: KeyName -> NonEmpty (Discriminator, (SchemaName, DocObject)) -> NonEmpty DocObject
 discriminatedBranches pn = NE.map (\(value, (_, o)) -> discriminatedBranch pn value o)
+
+-- | A 'PrimitiveType' as it is documented: a number without a @multipleOf@
+-- of @0@, which 'checkMultipleOf' doesn't check.
+documentedPrimitive :: PrimitiveType p -> PrimitiveType p
+documentedPrimitive = \case
+  PrimitiveTypeNumber nt -> PrimitiveTypeNumber (withoutZeroMultiple nt)
+  t@PrimitiveTypeNull -> t
+  t@PrimitiveTypeBool -> t
+  t@PrimitiveTypeString {} -> t
+  t@PrimitiveTypeTime {} -> t
 
 -- | A 'NumberType' without a @multipleOf@ of @0@, which 'checkMultipleOf'
 -- doesn't check, so that it isn't documented.

@@ -185,7 +185,7 @@ spec = do
       parsed (integralCodecWith IntegralTypeInteger emptyBounds (Just 10)) (JSON.Number 7)
         `shouldBe` Nothing
     it "does not parse a number that is not a multiple of its multipleOf" $
-      parsed (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds) :: JSONCodec Scientific) (JSON.Number 1.25)
+      parsed (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds)) :: JSONCodec Scientific) (JSON.Number 1.25)
         `shouldBe` Nothing
     it "does not parse an infinity" $
       parsed doubleCodec (JSON.String "-Infinity") `shouldBe` Nothing

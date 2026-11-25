@@ -1,8 +1,8 @@
 BimapCodec
   _
   _
-  (StringCodec
+  (PrimitiveCodec
      Nothing
-     (StringTypePlain
+     (PrimitiveTypeString
         PlainStringTypeText
         Bounds { boundsLower = Just 2 , boundsUpper = Just 10 }))

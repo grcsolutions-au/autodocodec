@@ -71,11 +71,8 @@ toJSONVia = flip go
     -- gathered to case-matching on GADTs, they aren't strictly necessary.
     go :: a -> ValueCodec a void -> JSON.Value
     go a = \case
-      NullCodec _ _ -> JSON.Null
+      PrimitiveCodec _ _ t -> primitiveToJSON t (coerceToPrimitive t a)
       VoidCodec _ -> absurd (coerce a :: Void)
-      BoolCodec _ _ -> toJSON (coerce a :: Bool)
-      StringCodec _ _ t -> withStringType t (toJSON (coerceTo t a))
-      NumberCodec _ _ t -> numberTypeToJSON t (coerceToNumber t a)
       ArrayOfCodec _ _ _ c -> toJSON (fmap (`go` c) (coerce a :: Vector _))
       ObjectOfCodec _ _ oc -> JSON.Object (toJSONObjectVia oc a)
       HashMapCodec _ _ c -> Compat.liftToJSON (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
@@ -126,11 +123,8 @@ toEncodingVia = flip go
   where
     go :: a -> ValueCodec a void -> JSON.Encoding
     go a = \case
-      NullCodec _ _ -> JSON.null_
+      PrimitiveCodec _ _ t -> primitiveToEncoding t (coerceToPrimitive t a)
       VoidCodec _ -> absurd (coerce a :: Void)
-      BoolCodec _ _ -> JSON.bool (coerce a :: Bool)
-      StringCodec _ _ t -> withStringType t (JSON.toEncoding (coerceTo t a))
-      NumberCodec _ _ t -> numberTypeToEncoding t (coerceToNumber t a)
       ArrayOfCodec _ _ _ c -> JSON.list (`go` c) (V.toList (coerce a :: Vector _))
       ObjectOfCodec _ _ oc -> JSON.pairs (toSeriesVia oc a)
       HashMapCodec _ _ c -> Compat.liftToEncoding (`go` c) (`go` listCodec c) (coerce a :: HashMap _ _)
@@ -143,10 +137,24 @@ toEncodingVia = flip go
         Right a2 -> go a2 c2
       ReferenceCodec _ c -> go a c
 
--- | Coerce a value to the type that a 'StringType' stands for.
-coerceTo :: (Coercible a s) => StringType s -> a -> s
-coerceTo _ = coerce
+-- | Coerce a value to the type that a 'PrimitiveType' stands for.
+coerceToPrimitive :: (Coercible a p) => PrimitiveType p -> a -> p
+coerceToPrimitive _ = coerce
 
--- | Coerce a value to the type that a 'NumberType' stands for.
-coerceToNumber :: (Coercible a n) => NumberType n -> a -> n
-coerceToNumber _ = coerce
+-- | The JSON of a primitive value.
+primitiveToJSON :: PrimitiveType p -> p -> JSON.Value
+primitiveToJSON t p = case t of
+  PrimitiveTypeNull -> JSON.Null
+  PrimitiveTypeBool -> toJSON p
+  PrimitiveTypeString s _ -> withPlainStringType s (toJSON p)
+  PrimitiveTypeTime tt -> withTimeType tt (toJSON p)
+  PrimitiveTypeNumber nt -> numberTypeToJSON nt p
+
+-- | The encoding of a primitive value: see 'primitiveToJSON'.
+primitiveToEncoding :: PrimitiveType p -> p -> JSON.Encoding
+primitiveToEncoding t p = case t of
+  PrimitiveTypeNull -> JSON.null_
+  PrimitiveTypeBool -> JSON.bool p
+  PrimitiveTypeString s _ -> withPlainStringType s (JSON.toEncoding p)
+  PrimitiveTypeTime tt -> withTimeType tt (JSON.toEncoding p)
+  PrimitiveTypeNumber nt -> numberTypeToEncoding nt p

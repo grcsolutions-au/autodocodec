@@ -117,23 +117,7 @@ withDocs (Docs ds mt me) =
 goV' :: JSON.Value -> Codec JSON.Value void a -> ExactParser a
 goV' value = \case
   VoidCodec _ -> exactError ExactParseErrorVoid
-  NullCodec _ mname ->
-    withNamed mname $
-      case value of
-        JSON.Null -> return $ coerce ()
-        _ -> exactError $ ExactParseErrorTypeMismatch "null" value
-  BoolCodec _ mname ->
-    withNamed mname $
-      case value of
-        JSON.Bool b -> return $ coerce b
-        _ -> exactError $ ExactParseErrorTypeMismatch "a boolean" value
-  StringCodec _ mname t -> do
-    text <- withNamed mname $ goStringText value t
-    -- Outside the name, as the time codecs used to read their text there.
-    case stringTypeFromText t text of
-      Left err -> exactError $ ExactParseErrorBimapFailure err
-      Right s -> pure $ coerce s
-  NumberCodec _ mname t -> withNamed mname $ coerce <$> goNumber value t
+  PrimitiveCodec _ mname t -> coerce <$> goPrimitive value mname t
   ArrayOfCodec _ mname ab c ->
     withNamed mname $
       case value of
@@ -403,11 +387,33 @@ withContext ::
 withContext piece =
   local (addContextPiece piece)
 
--- | The text of a @string@ value, checked against the length bounds of a 'StringType'.
-goStringText :: JSON.Value -> StringType s -> ExactParser Text
-goStringText value t = case value of
-  JSON.String text -> case checkStringBounds (stringTypeBounds t) text of
-    Left err -> exactError $ ExactParseErrorStringOutOfBounds (stringTypeBounds t) text err
+-- | Parse a primitive value as the type that a 'PrimitiveType' stands for.
+goPrimitive :: JSON.Value -> Maybe Label -> PrimitiveType p -> ExactParser p
+goPrimitive value mname = \case
+  PrimitiveTypeNull ->
+    withNamed mname $
+      case value of
+        JSON.Null -> pure ()
+        _ -> exactError $ ExactParseErrorTypeMismatch "null" value
+  PrimitiveTypeBool ->
+    withNamed mname $
+      case value of
+        JSON.Bool b -> pure b
+        _ -> exactError $ ExactParseErrorTypeMismatch "a boolean" value
+  PrimitiveTypeString p bounds -> plainStringFromText p <$> withNamed mname (goStringText value bounds)
+  PrimitiveTypeTime tt -> do
+    text <- withNamed mname $ goStringText value emptyBounds
+    -- Outside the name, as the time codecs used to read their text there.
+    case timeTypeFromText tt text of
+      Left err -> exactError $ ExactParseErrorBimapFailure err
+      Right t -> pure t
+  PrimitiveTypeNumber nt -> withNamed mname $ goNumber value nt
+
+-- | The text of a @string@ value, checked against length bounds.
+goStringText :: JSON.Value -> StringBounds -> ExactParser Text
+goStringText value bounds = case value of
+  JSON.String text -> case checkStringBounds bounds text of
+    Left err -> exactError $ ExactParseErrorStringOutOfBounds bounds text err
     Right _ -> pure text
   _ -> exactError $ ExactParseErrorTypeMismatch "a string" value
 
@@ -448,10 +454,7 @@ integerPart s
 -- | The label of the type check that a codec starts with, if it has one.
 codecLabel :: ValueCodec input output -> Maybe Label
 codecLabel = \case
-  NullCodec _ ml -> ml
-  BoolCodec _ ml -> ml
-  StringCodec _ ml _ -> ml
-  NumberCodec _ ml _ -> ml
+  PrimitiveCodec _ ml _ -> ml
   ArrayOfCodec _ ml _ _ -> ml
   ObjectOfCodec _ ml _ -> ml
   HashMapCodec _ ml _ -> ml

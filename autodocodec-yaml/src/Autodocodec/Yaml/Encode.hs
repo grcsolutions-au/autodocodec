@@ -36,11 +36,13 @@ toYamlVia = flip go
     -- gathered to case-matching on GADTs, they aren't strictly necessary.
     go :: a -> ValueCodec a void -> YamlBuilder
     go a = \case
-      NullCodec _ _ -> Yaml.null
+      PrimitiveCodec _ _ t -> case t of
+        PrimitiveTypeNull -> Yaml.null
+        PrimitiveTypeBool -> Yaml.bool (coerce a)
+        PrimitiveTypeString p _ -> Yaml.string (plainStringToText p (coerce a))
+        PrimitiveTypeTime tt -> Yaml.string (timeTypeToText tt (coerce a))
+        PrimitiveTypeNumber nt -> yamlNumberOfType nt (coerceToNumber nt a)
       VoidCodec _ -> absurd (coerce a :: Void)
-      BoolCodec _ _ -> Yaml.bool (coerce a :: Bool)
-      StringCodec _ _ t -> Yaml.string (stringTypeToText t (coerce a))
-      NumberCodec _ _ t -> yamlNumberOfType t (coerceToNumber t a)
       ArrayOfCodec _ _ _ c -> Yaml.array (map (`go` c) (V.toList (coerce a :: Vector _)))
       ObjectOfCodec _ _ oc -> Yaml.mapping (goObject a oc)
       c@(HashMapCodec {}) -> go (toJSONVia c a) valueCodec -- This may be optimisable?

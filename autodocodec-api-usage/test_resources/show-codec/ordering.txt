@@ -8,9 +8,9 @@ BimapCodec
         _
         (EqCodec
            "LT"
-           (StringCodec
+           (PrimitiveCodec
               Nothing
-              (StringTypePlain
+              (PrimitiveTypeString
                  PlainStringTypeText
                  Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
      (BimapCodec
@@ -23,9 +23,9 @@ BimapCodec
               _
               (EqCodec
                  "EQ"
-                 (StringCodec
+                 (PrimitiveCodec
                     Nothing
-                    (StringTypePlain
+                    (PrimitiveTypeString
                        PlainStringTypeText
                        Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
            (BimapCodec
@@ -33,8 +33,8 @@ BimapCodec
               _
               (EqCodec
                  "GT"
-                 (StringCodec
+                 (PrimitiveCodec
                     Nothing
-                    (StringTypePlain
+                    (PrimitiveTypeString
                        PlainStringTypeText
                        Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))

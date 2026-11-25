@@ -89,15 +89,17 @@ toFormVia = flip go
       EitherCodec _ _ c1 c2 -> case coerce a of
         Left a1 -> goSingleValue a1 c1
         Right a2 -> goSingleValue a2 c2
-      NullCodec _ _ -> "null"
-      -- Lower case, to match @toUrlPiece \@Bool@ and the HTML form convention,
-      -- so that the value survives http-api-data's own parser.
-      BoolCodec _ _ ->
-        case coerce a of
-          True -> "true"
-          False -> "false"
-      StringCodec _ _ st -> stringTypeToText st (coerce a)
-      NumberCodec _ _ t -> numberValueText t (coerce a)
+      PrimitiveCodec _ _ t -> case t of
+        PrimitiveTypeNull -> "null"
+        -- Lower case, to match @toUrlPiece \@Bool@ and the HTML form convention,
+        -- so that the value survives http-api-data's own parser.
+        PrimitiveTypeBool ->
+          case coerce a of
+            True -> "true"
+            False -> "false"
+        PrimitiveTypeString p _ -> plainStringToText p (coerce a)
+        PrimitiveTypeTime tt -> timeTypeToText tt (coerce a)
+        PrimitiveTypeNumber nt -> numberValueText nt (coerce a)
       vc ->
         let value = toJSONVia vc a
          in case value of
@@ -263,6 +265,15 @@ fromFormViaWith FormDecodeSettings {..} = flip go
         [] -> Left "expected exactly one value, found none."
         _ -> Left $ concat ["expected exactly one value, found ", show (length ts), "."]
 
+    -- A value decoded from its text as JSON: as a string, or else as the JSON
+    -- that the text is.
+    viaJSON :: Text -> ValueCodec x b -> Either String b
+    viaJSON t vc = case JSON.parseEither (parseJSONVia vc) (JSON.String t) of
+      Right a -> Right a
+      Left _ -> do
+        value <- JSON.eitherDecode (LB.fromStrict (TE.encodeUtf8 t))
+        JSON.parseEither (parseJSONVia vc) value
+
     goSingleValue :: Text -> ValueCodec void a -> Either String a
     goSingleValue t = \case
       BimapCodec from _ c -> goSingleValue t c >>= from
@@ -286,21 +297,20 @@ fromFormViaWith FormDecodeSettings {..} = flip go
                     unwords ["Right: ", rErr]
                   ]
       ReferenceCodec _ vc -> goSingleValue t vc
-      NullCodec _ _ -> coerce $ case t of
-        "null" -> Right ()
-        _ -> Left $ unwords ["not 'null':", show t]
-      BoolCodec _ _ -> coerce $ case t of
-        "false" -> Right False
-        "False" -> Right False
-        "true" -> Right True
-        "True" -> Right True
-        _ -> Left $ unwords ["Unknown bool:", show t]
-      StringCodec _ _ st -> coerce <$> (checkStringBounds (stringTypeBounds st) t >>= stringTypeFromText st)
-      vc -> case JSON.parseEither (parseJSONVia vc) (JSON.String t) of
-        Right a -> Right a
-        Left _ -> do
-          value <- JSON.eitherDecode (LB.fromStrict (TE.encodeUtf8 t))
-          JSON.parseEither (parseJSONVia vc) value
+      vc@(PrimitiveCodec _ _ pt) -> case pt of
+        PrimitiveTypeNull -> coerce $ case t of
+          "null" -> Right ()
+          _ -> Left $ unwords ["not 'null':", show t]
+        PrimitiveTypeBool -> coerce $ case t of
+          "false" -> Right False
+          "False" -> Right False
+          "true" -> Right True
+          "True" -> Right True
+          _ -> Left $ unwords ["Unknown bool:", show t]
+        PrimitiveTypeString p bounds -> coerce . plainStringFromText p <$> checkStringBounds bounds t
+        PrimitiveTypeTime tt -> coerce <$> timeTypeFromText tt t
+        PrimitiveTypeNumber _ -> viaJSON t vc
+      vc -> viaJSON t vc
 
 instance (HasObjectCodec a) => FromForm (Autodocodec a) where
   fromForm = first Text.pack . fmap Autodocodec . fromFormViaCodec

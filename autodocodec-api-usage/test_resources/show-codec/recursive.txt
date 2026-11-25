@@ -5,12 +5,13 @@ ReferenceCodec
      _
      (EitherCodec
         PossiblyJointUnion
-        (NumberCodec
+        (PrimitiveCodec
            (Docs [ "base case" ] Nothing Nothing)
            Nothing
-           (NumberTypeIsScientific
-              (ScientificTypeIntegral IntegralTypeInt Nothing)
-              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
+           (PrimitiveTypeNumber
+              (NumberTypeIsScientific
+                 (ScientificTypeIntegral IntegralTypeInt Nothing)
+                 Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
         (ReferenceCodec
            "Recurse"
            (ObjectOfCodec

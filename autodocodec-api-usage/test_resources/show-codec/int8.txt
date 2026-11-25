@@ -1,5 +1,6 @@
-NumberCodec
+PrimitiveCodec
   Nothing
-  (NumberTypeIsScientific
-     (ScientificTypeIntegral IntegralTypeInt8 Nothing)
-     Bounds { boundsLower = Nothing , boundsUpper = Nothing })
+  (PrimitiveTypeNumber
+     (NumberTypeIsScientific
+        (ScientificTypeIntegral IntegralTypeInt8 Nothing)
+        Bounds { boundsLower = Nothing , boundsUpper = Nothing }))

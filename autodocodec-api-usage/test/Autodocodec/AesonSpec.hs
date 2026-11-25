@@ -158,7 +158,7 @@ spec = do
 
   describe "labels" $ do
     it "puts the label of a null codec in its error" $
-      JSON.parseEither (parseJSONVia (NullCodec mempty (Just "Nothing") :: JSONCodec ())) (JSON.Number 5)
+      JSON.parseEither (parseJSONVia (PrimitiveCodec mempty (Just "Nothing") PrimitiveTypeNull :: JSONCodec ())) (JSON.Number 5)
         `shouldBe` Left "Error in $: parsing Nothing failed, expected Null, but encountered Number"
     it "puts the label of a map codec in its error" $
       JSON.parseEither (parseJSONVia (HashMapCodec mempty (Just "Scores") (codec @Int) :: JSONCodec (HashMap Text Int))) (JSON.String "x")

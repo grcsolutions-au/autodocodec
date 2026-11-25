@@ -24,7 +24,7 @@
   a number outside their range fails with `ExactParseErrorNumberOutOfBounds`.
 * A named object doesn't say it is part of a schema referred to by its name,
   as well as named by it: errors say it once, as before.
-* The labels of `NullCodec`, `HashMapCodec` and `MapCodec` are shown, as the
+* The labels of the null codec, `HashMapCodec` and `MapCodec` are shown, as the
   other labels are.
 
 ## [0.0.1.0] - 2026-10-07

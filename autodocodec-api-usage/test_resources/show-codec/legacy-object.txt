@@ -13,17 +13,17 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "1"
                        (Docs [ "text 1" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
                     (RequiredKeyCodec
                        "1old"
                        (Docs [ "text 1" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
               (BimapCodec
@@ -34,17 +34,17 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "2"
                        (Docs [ "text 2" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
                     (RequiredKeyCodec
                        "2old"
                        (Docs [ "text 2" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
            (BimapCodec
@@ -55,17 +55,17 @@ ReferenceCodec
                  (RequiredKeyCodec
                     "3"
                     (Docs [ "text 3" ] Nothing Nothing)
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
                  (RequiredKeyCodec
                     "3old"
                     (Docs [ "text 3" ] Nothing Nothing)
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
         (BimapCodec
@@ -76,9 +76,9 @@ ReferenceCodec
               (RequiredKeyCodec
                  "newest"
                  (Docs [ "newest key" ] Nothing Nothing)
-                 (StringCodec
+                 (PrimitiveCodec
                     Nothing
-                    (StringTypePlain
+                    (PrimitiveTypeString
                        PlainStringTypeText
                        Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
               (BimapCodec
@@ -89,9 +89,9 @@ ReferenceCodec
                     (RequiredKeyCodec
                        "newer"
                        (Docs [ "newer key" ] Nothing Nothing)
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
                     (BimapCodec
@@ -102,9 +102,9 @@ ReferenceCodec
                           (RequiredKeyCodec
                              "new"
                              (Docs [ "new key" ] Nothing Nothing)
-                             (StringCodec
+                             (PrimitiveCodec
                                 Nothing
-                                (StringTypePlain
+                                (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
                           (BimapCodec
@@ -115,9 +115,9 @@ ReferenceCodec
                                 (RequiredKeyCodec
                                    "old"
                                    (Docs [ "old key" ] Nothing Nothing)
-                                   (StringCodec
+                                   (PrimitiveCodec
                                       Nothing
-                                      (StringTypePlain
+                                      (PrimitiveTypeString
                                          PlainStringTypeText
                                          Bounds { boundsLower = Nothing , boundsUpper = Nothing })))
                                 (BimapCodec
@@ -128,9 +128,9 @@ ReferenceCodec
                                       (RequiredKeyCodec
                                          "older"
                                          (Docs [ "older key" ] Nothing Nothing)
-                                         (StringCodec
+                                         (PrimitiveCodec
                                             Nothing
-                                            (StringTypePlain
+                                            (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
                                                  { boundsLower = Nothing
@@ -139,9 +139,9 @@ ReferenceCodec
                                       (RequiredKeyCodec
                                          "oldest"
                                          (Docs [ "oldest key" ] Nothing Nothing)
-                                         (StringCodec
+                                         (PrimitiveCodec
                                             Nothing
-                                            (StringTypePlain
+                                            (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
                                                  { boundsLower = Nothing

@@ -16,9 +16,9 @@ ReferenceCodec
                                 (OptionalKeyCodec
                                    "optional"
                                    mempty
-                                   (StringCodec
+                                   (PrimitiveCodec
                                       Nothing
-                                      (StringTypePlain
+                                      (PrimitiveTypeString
                                          PlainStringTypeText
                                          Bounds
                                            { boundsLower = Nothing , boundsUpper = Nothing }))))
@@ -33,10 +33,10 @@ ReferenceCodec
                                       _
                                       (EitherCodec
                                          PossiblyJointUnion
-                                         (NullCodec Nothing)
-                                         (StringCodec
+                                         (PrimitiveCodec Nothing PrimitiveTypeNull)
+                                         (PrimitiveCodec
                                             Nothing
-                                            (StringTypePlain
+                                            (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
                                                  { boundsLower = Nothing
@@ -53,10 +53,10 @@ ReferenceCodec
                                    _
                                    (EitherCodec
                                       PossiblyJointUnion
-                                      (NullCodec Nothing)
-                                      (StringCodec
+                                      (PrimitiveCodec Nothing PrimitiveTypeNull)
+                                      (PrimitiveCodec
                                          Nothing
-                                         (StringTypePlain
+                                         (PrimitiveTypeString
                                             PlainStringTypeText
                                             Bounds
                                               { boundsLower = Nothing
@@ -67,9 +67,9 @@ ReferenceCodec
                           _
                           (OptionalKeyWithDefaultCodec
                              "with-default"
-                             (StringCodec
+                             (PrimitiveCodec
                                 Nothing
-                                (StringTypePlain
+                                (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
                              _
@@ -84,10 +84,10 @@ ReferenceCodec
                              _
                              (EitherCodec
                                 PossiblyJointUnion
-                                (NullCodec Nothing)
-                                (StringCodec
+                                (PrimitiveCodec Nothing PrimitiveTypeNull)
+                                (PrimitiveCodec
                                    Nothing
-                                   (StringTypePlain
+                                   (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                           _
@@ -102,10 +102,10 @@ ReferenceCodec
                           _
                           (EitherCodec
                              PossiblyJointUnion
-                             (NullCodec Nothing)
-                             (StringCodec
+                             (PrimitiveCodec Nothing PrimitiveTypeNull)
+                             (PrimitiveCodec
                                 Nothing
-                                (StringTypePlain
+                                (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                        _
@@ -115,9 +115,9 @@ ReferenceCodec
                  _
                  (OptionalKeyWithOmittedDefaultCodec
                     "with-omitted-default"
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
                     _
@@ -132,10 +132,10 @@ ReferenceCodec
                     _
                     (EitherCodec
                        PossiblyJointUnion
-                       (NullCodec Nothing)
-                       (StringCodec
+                       (PrimitiveCodec Nothing PrimitiveTypeNull)
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                  _
@@ -151,10 +151,10 @@ ReferenceCodec
                  _
                  (EitherCodec
                     PossiblyJointUnion
-                    (NullCodec Nothing)
-                    (StringCodec
+                    (PrimitiveCodec Nothing PrimitiveTypeNull)
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
               _

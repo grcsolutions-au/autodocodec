@@ -145,39 +145,41 @@ docValueChunks = \case
   DocReference (SchemaName name) -> referenceChunks name
   where
     shapeChunks = \case
-      DocNull -> nullChunks
       DocAny -> anyChunks
-      DocBool -> boolChunks
-      DocString t -> stringTypeChunks t
-      DocNumber t -> case t of
-        NumberTypeIsScientific st bounds ->
-          withScientificType st $
-            let effective = effectiveScientificBounds st bounds
-                mSize = scientificTypeSize st
-                -- A sized type only shows bounds that are narrower than its range.
-                shownBounds = case mSize of
-                  Just _ | effective == scientificTypeRange st -> emptyBounds
-                  _ -> effective
-                kind = case st of
-                  ScientificTypeIntegral {} -> "<integer>"
-                  ScientificTypeScientific _ -> "<number>"
-             in [ fore yellow kind
+      DocPrimitive pt -> case pt of
+        PrimitiveTypeNull -> nullChunks
+        PrimitiveTypeBool -> boolChunks
+        PrimitiveTypeString _ bounds -> stringBoundsChunks bounds
+        PrimitiveTypeTime tt -> timeTypeChunks tt
+        PrimitiveTypeNumber t -> case t of
+          NumberTypeIsScientific st bounds ->
+            withScientificType st $
+              let effective = effectiveScientificBounds st bounds
+                  mSize = scientificTypeSize st
+                  -- A sized type only shows bounds that are narrower than its range.
+                  shownBounds = case mSize of
+                    Just _ | effective == scientificTypeRange st -> emptyBounds
+                    _ -> effective
+                  kind = case st of
+                    ScientificTypeIntegral {} -> "<integer>"
+                    ScientificTypeScientific _ -> "<number>"
+               in [ fore yellow kind
+                      : notesChunks
+                        ( [[fore green $ chunk size] | size <- maybeToList mSize]
+                            ++ boundsNotes shownBounds
+                            ++ multipleOfNotes (scientificTypeMultipleOf st)
+                        )
+                  ]
+          NumberTypeIEEE754 ft o bounds ->
+            withFloatingType ft $
+              nonFiniteChunks
+                (ieee754NonFinite o bounds)
+                [ fore yellow "<number>"
                     : notesChunks
-                      ( [[fore green $ chunk size] | size <- maybeToList mSize]
-                          ++ boundsNotes shownBounds
-                          ++ multipleOfNotes (scientificTypeMultipleOf st)
+                      ( [fore green $ chunk (floatingTypeSize ft)]
+                          : boundsNotes (unFinite <$> bounds)
                       )
                 ]
-        NumberTypeIEEE754 ft o bounds ->
-          withFloatingType ft $
-            nonFiniteChunks
-              (ieee754NonFinite o bounds)
-              [ fore yellow "<number>"
-                  : notesChunks
-                    ( [fore green $ chunk (floatingTypeSize ft)]
-                        : boundsNotes (unFinite <$> bounds)
-                    )
-              ]
       DocArray ab s -> arrayChunks ab (docValueChunks s)
       DocMap s -> mapChunks (docValueChunks s)
       DocObjectOf o -> docObjectChunks o
@@ -251,15 +253,14 @@ boolChunks = [[fore yellow "<boolean>"]]
 objectAnyChunks :: [[Chunk]]
 objectAnyChunks = [["<object>"]]
 
--- | A string, with its length bounds, or the kind of time it is.
-stringTypeChunks :: StringType s -> [[Chunk]]
-stringTypeChunks t = case t of
-  StringTypeDay -> timeChunks "date"
-  StringTypeLocalTime -> timeChunks "local date-time"
-  StringTypeUTCTime -> timeChunks "UTC date-time"
-  StringTypeTimeOfDay -> timeChunks "time of day"
-  StringTypeZonedTime -> timeChunks "date-time with time zone"
-  StringTypePlain _ bounds -> stringBoundsChunks bounds
+-- | A time string, with the kind of time it is.
+timeTypeChunks :: TimeType t -> [[Chunk]]
+timeTypeChunks t = case t of
+  TimeTypeDay -> timeChunks "date"
+  TimeTypeLocalTime -> timeChunks "local date-time"
+  TimeTypeUTCTime -> timeChunks "UTC date-time"
+  TimeTypeTimeOfDay -> timeChunks "time of day"
+  TimeTypeZonedTime -> timeChunks "date-time with time zone"
   where
     timeChunks name = [[fore yellow "<string>", " # ", fore green name]]
 

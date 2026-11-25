@@ -302,7 +302,7 @@ openAPIDocCompositionSpec =
       formatAndRange (openAPISchemaOf (codec @Int))
         `shouldBe` (Nothing, Just (fromIntegral (minBound :: Int)), Just (fromIntegral (maxBound :: Int)))
     it "documents the multipleOf of number bounds" $
-      OpenAPI._schemaMultipleOf (openAPISchemaOf (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-2))) emptyBounds) :: JSONCodec Scientific))
+      OpenAPI._schemaMultipleOf (openAPISchemaOf (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-2))) emptyBounds)) :: JSONCodec Scientific))
         `shouldBe` Just 0.01
     it "documents the multipleOf of integer bounds" $
       OpenAPI._schemaMultipleOf (openAPISchemaOf (integralCodecWith IntegralTypeInteger emptyBounds (Just 10)))

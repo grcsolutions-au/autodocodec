@@ -1,1 +1,1 @@
-BimapCodec _ _ (NullCodec Nothing)
+BimapCodec _ _ (PrimitiveCodec Nothing PrimitiveTypeNull)

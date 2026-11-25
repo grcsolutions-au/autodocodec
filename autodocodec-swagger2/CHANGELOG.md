@@ -16,8 +16,8 @@
   `ArrayBounds` are added as `minItems` and `maxItems`.
 * `Double` and `Float` codecs are documented with the formats `double` and
   `float`, using `swaggerNumberFormat`, as the `swagger2` library does.
-* The format of a time `StringType` is added to the generated schemas as
-  `format`, using `swaggerStringFormat`, when Swagger 2 defines one.
+* The format of a `TimeType` is added to the generated schemas as
+  `format`, using `swaggerTimeFormat`, when Swagger 2 defines one.
   Swagger 2 defines two time formats, `date` and `date-time`, so the time
   types are documented like this:
   * `Day` is a `date`, and `ZonedTime` and `UTCTime` are `date-time`s.

@@ -8,9 +8,9 @@ BimapCodec
         _
         (EqCodec
            "Apple"
-           (StringCodec
+           (PrimitiveCodec
               Nothing
-              (StringTypePlain
+              (PrimitiveTypeString
                  PlainStringTypeText
                  Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
      (BimapCodec
@@ -23,9 +23,9 @@ BimapCodec
               _
               (EqCodec
                  "Orange"
-                 (StringCodec
+                 (PrimitiveCodec
                     Nothing
-                    (StringTypePlain
+                    (PrimitiveTypeString
                        PlainStringTypeText
                        Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
            (BimapCodec
@@ -38,9 +38,9 @@ BimapCodec
                     _
                     (EqCodec
                        "Banana"
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                  (BimapCodec
@@ -48,8 +48,8 @@ BimapCodec
                     _
                     (EqCodec
                        "Melon"
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))))

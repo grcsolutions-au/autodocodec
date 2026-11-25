@@ -16,17 +16,17 @@ BimapCodec
                     mempty
                     (EqCodec
                        "a"
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
               (RequiredKeyCodec
                  "text"
                  (Docs [ "text for a" ] Nothing Nothing)
-                 (StringCodec
+                 (PrimitiveCodec
                     Nothing
-                    (StringTypePlain
+                    (PrimitiveTypeString
                        PlainStringTypeText
                        Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
      (ReferenceCodec
@@ -42,16 +42,17 @@ BimapCodec
                     mempty
                     (EqCodec
                        "b"
-                       (StringCodec
+                       (PrimitiveCodec
                           Nothing
-                          (StringTypePlain
+                          (PrimitiveTypeString
                              PlainStringTypeText
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
               (RequiredKeyCodec
                  "int"
                  (Docs [ "int for b" ] Nothing Nothing)
-                 (NumberCodec
+                 (PrimitiveCodec
                     Nothing
-                    (NumberTypeIsScientific
-                       (ScientificTypeIntegral IntegralTypeInt Nothing)
-                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
+                    (PrimitiveTypeNumber
+                       (NumberTypeIsScientific
+                          (ScientificTypeIntegral IntegralTypeInt Nothing)
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))

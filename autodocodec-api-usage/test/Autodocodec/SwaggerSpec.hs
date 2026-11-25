@@ -197,7 +197,7 @@ swaggerDocCompositionSpec =
        in (Swagger._paramSchemaFormat ps, Swagger._paramSchemaMinimum ps, Swagger._paramSchemaMaximum ps)
             `shouldBe` (Nothing, Just (-32768), Just 32767)
     it "documents the multipleOf of number bounds" $
-      Swagger._paramSchemaMultipleOf (Swagger._schemaParamSchema (swaggerSchemaOf (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-2))) emptyBounds) :: JSONCodec Scientific)))
+      Swagger._paramSchemaMultipleOf (Swagger._schemaParamSchema (swaggerSchemaOf (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-2))) emptyBounds)) :: JSONCodec Scientific)))
         `shouldBe` Just 0.01
     it "documents the multipleOf of integer bounds" $
       Swagger._paramSchemaMultipleOf (Swagger._schemaParamSchema (swaggerSchemaOf (integralCodecWith IntegralTypeInteger emptyBounds (Just 10))))

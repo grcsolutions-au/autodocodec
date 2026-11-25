@@ -548,24 +548,28 @@ docValueJSONSchema :: DocValue -> JSONSchema
 docValueJSONSchema = \case
   DocInline ds shape ->
     JSONSchema (docsAnnotations ds) $ case shape of
-      DocNull -> NullSchema
       DocAny -> AnySchema
-      DocBool -> BoolSchema
-      DocString t -> StringSchema (stringTypeBounds t)
-      DocNumber t -> case t of
-        NumberTypeIsScientific st bounds -> case st of
-          ScientificTypeIntegral it _ ->
-            let toInteger' = withIntegralType it toInteger
-             in IntegerSchema
-                  (toInteger' <$> effectiveScientificBounds st bounds)
-                  (scientificTypeMultipleOf st >>= multipleOf . fromInteger . abs . toInteger')
-          ScientificTypeScientific me -> NumberSchema (numberTypeScientificBounds t) (minimumExponentMultipleOf me >>= multipleOf)
-        -- The values that aren't finite that it decodes are strings.
-        NumberTypeIEEE754 _ o bounds ->
-          let number = NumberSchema (numberTypeScientificBounds t) Nothing
-           in case ieee754NonFinite o bounds of
-                [] -> number
-                vs -> OneOfSchema (bare number :| map (bare . ValueSchema . JSON.String . nonFiniteText) vs)
+      DocPrimitive pt -> case pt of
+        PrimitiveTypeNull -> NullSchema
+        PrimitiveTypeBool -> BoolSchema
+        PrimitiveTypeString _ bounds -> StringSchema bounds
+        -- The format of a time isn't output: none of them is written down
+        -- for JSON Schema yet.
+        PrimitiveTypeTime _ -> StringSchema emptyBounds
+        PrimitiveTypeNumber t -> case t of
+          NumberTypeIsScientific st bounds -> case st of
+            ScientificTypeIntegral it _ ->
+              let toInteger' = withIntegralType it toInteger
+               in IntegerSchema
+                    (toInteger' <$> effectiveScientificBounds st bounds)
+                    (scientificTypeMultipleOf st >>= multipleOf . fromInteger . abs . toInteger')
+            ScientificTypeScientific me -> NumberSchema (numberTypeScientificBounds t) (minimumExponentMultipleOf me >>= multipleOf)
+          -- The values that aren't finite that it decodes are strings.
+          NumberTypeIEEE754 _ o bounds ->
+            let number = NumberSchema (numberTypeScientificBounds t) Nothing
+             in case ieee754NonFinite o bounds of
+                  [] -> number
+                  vs -> OneOfSchema (bare number :| map (bare . ValueSchema . JSON.String . nonFiniteText) vs)
       DocArray ab s -> ArraySchema ab (docValueJSONSchema s)
       DocMap s -> MapSchema (docValueJSONSchema s)
       DocObjectOf o -> ObjectSchema (docObjectJSONSchema o)

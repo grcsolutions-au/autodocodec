@@ -14,9 +14,9 @@ BimapCodec
                  (RequiredKeyCodec
                     "domain"
                     (Docs [ "Domain which the Valar rules over" ] Nothing Nothing)
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
               (BimapCodec
@@ -25,9 +25,9 @@ BimapCodec
                  (RequiredKeyCodec
                     "name"
                     (Docs [ "Name of the Valar" ] Nothing Nothing)
-                    (StringCodec
+                    (PrimitiveCodec
                        Nothing
-                       (StringTypePlain
+                       (PrimitiveTypeString
                           PlainStringTypeText
                           Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
      (ReferenceCodec
@@ -37,8 +37,8 @@ BimapCodec
            (RequiredKeyCodec
               "name"
               (Docs [ "Name of the Maiar" ] Nothing Nothing)
-              (StringCodec
+              (PrimitiveCodec
                  Nothing
-                 (StringTypePlain
+                 (PrimitiveTypeString
                     PlainStringTypeText
                     Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))

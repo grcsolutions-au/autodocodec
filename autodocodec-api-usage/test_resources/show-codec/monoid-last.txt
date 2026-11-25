@@ -3,9 +3,9 @@ BimapCodec
   _
   (EitherCodec
      PossiblyJointUnion
-     (NullCodec Nothing)
-     (StringCodec
+     (PrimitiveCodec Nothing PrimitiveTypeNull)
+     (PrimitiveCodec
         Nothing
-        (StringTypePlain
+        (PrimitiveTypeString
            PlainStringTypeText
            Bounds { boundsLower = Nothing , boundsUpper = Nothing })))

@@ -1,3 +1,4 @@
+{-# LANGUAGE GADTs #-}
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE TypeApplications #-}
@@ -54,10 +55,10 @@ spec = do
         DocInline ds (DocUnion PossiblyJointUnion v1 v2) -> do
           ds `shouldBe` mempty
           isBareNull v1 `shouldBe` True
-          shapeName v2 `shouldBe` "DocString"
+          shapeName v2 `shouldBe` "PrimitiveTypeString"
         v -> expectationFailure $ "Unexpected documentation: " <> show v
     it "doesn't document the label" $
-      docValueDocs (root (BoolCodec mempty (Just "B") :: JSONCodec Bool))
+      docValueDocs (root (PrimitiveCodec mempty (Just "B") PrimitiveTypeBool :: JSONCodec Bool))
         `shouldBe` mempty
     it "refers to a named codec, and keeps its definition apart" $ do
       shapeName (root (codec @Recursive)) `shouldBe` "DocReference"
@@ -67,7 +68,7 @@ spec = do
         Just (DocInline _ (DocObjectOf (DocRequiredKey "recurse" v _))) -> shapeName v `shouldBe` "DocReference"
         v -> expectationFailure $ "Unexpected definition: " <> show v
     it "makes a name around the same name one definition" $ do
-      shapeName <$> definition "X" (named "X" (named "X" boolCodec)) `shouldBe` Just "DocBool"
+      shapeName <$> definition "X" (named "X" (named "X" boolCodec)) `shouldBe` Just "PrimitiveTypeBool"
     it "refers to a definition from every use" $
       case documented (documentCodec (possiblyJointEitherCodec (named "X" boolCodec) (named "X" boolCodec))) of
         Documentation (DocInline _ (DocUnion _ (DocReference "X") (DocReference "X"))) defs -> M.keys defs `shouldBe` ["X"]
@@ -97,8 +98,8 @@ spec = do
         d -> expectationFailure $ "Unexpected documentation: " <> show d
     it "documents a union with a void branch as its other branch, with the union's docs" $
       case root (disjointEitherCodec voidCodec boolCodec <?> "d") of
-        DocInline ds DocBool -> ds `shouldBe` Docs ["d"] Nothing Nothing
-        v -> expectationFailure $ "Unexpected documentation: " <> show v
+        DocInline ds (DocPrimitive PrimitiveTypeBool) -> ds `shouldBe` Docs ["d"] Nothing Nothing
+        v -> expectationFailure ("Unexpected documentation: " <> show v) :: Expectation
     it "documents a union with a void branch and a reference as the reference, without the union's docs" $
       case documented (documentCodec (disjointEitherCodec (named "X" boolCodec) voidCodec <?> "d")) of
         Documentation (DocReference "X") defs -> docValueDocs <$> M.elems defs `shouldBe` [mempty]
@@ -150,8 +151,8 @@ spec = do
         Left (DocErrorInDefinition "V" (DocErrorVoid _)) -> pure ()
         d -> expectationFailure $ "Unexpected documentation: " <> show d
       case documented (documentCodec (possiblyJointEitherCodec (named "V" voidCodec) boolCodec)) of
-        Documentation (DocInline _ DocBool) defs -> M.keys defs `shouldBe` []
-        d -> expectationFailure $ "Unexpected documentation: " <> show d
+        Documentation (DocInline _ (DocPrimitive PrimitiveTypeBool)) defs -> M.keys defs `shouldBe` []
+        d -> expectationFailure ("Unexpected documentation: " <> show d) :: Expectation
     it "has no documentation of a schema that refers to one that only decodes nothing because of a void key" $
       let a, b :: JSONCodec Void
           a = named "A" (object "A" (requiredFieldWith' "b" b .= id <* requiredFieldWith' "v" voidCodec .= id))
@@ -169,21 +170,21 @@ spec = do
        in case root c of
             DocInline _ (DocUnion u v1 v2) ->
               map shapeName (toList (unionBranches u v1 <> unionBranches u v2))
-                `shouldBe` ["DocString", "DocBool", "DocNull"]
+                `shouldBe` ["PrimitiveTypeString", "PrimitiveTypeBool", "PrimitiveTypeNull"]
             v -> expectationFailure $ "Unexpected documentation: " <> show v
     it "stops at a choice with docs" $
       let c = possiblyJointEitherCodec (possiblyJointEitherCodec textCodec boolCodec <?> "inner") nullCodec
        in case root c of
             DocInline _ (DocUnion u v1 v2) ->
               map shapeName (toList (unionBranches u v1 <> unionBranches u v2))
-                `shouldBe` ["DocUnion", "DocNull"]
+                `shouldBe` ["DocUnion", "PrimitiveTypeNull"]
             v -> expectationFailure $ "Unexpected documentation: " <> show v
     it "stops at a choice of another kind" $
       let c = possiblyJointEitherCodec (disjointEitherCodec textCodec boolCodec) nullCodec
        in case root c of
             DocInline _ (DocUnion u v1 v2) ->
               map shapeName (toList (unionBranches u v1 <> unionBranches u v2))
-                `shouldBe` ["DocUnion", "DocNull"]
+                `shouldBe` ["DocUnion", "PrimitiveTypeNull"]
             v -> expectationFailure $ "Unexpected documentation: " <> show v
 
 -- | The documentation of a codec that decodes something.
@@ -210,11 +211,13 @@ shapeName :: DocValue -> Text
 shapeName = \case
   DocReference {} -> "DocReference"
   DocInline _ shape -> case shape of
-    DocNull -> "DocNull"
     DocAny -> "DocAny"
-    DocBool -> "DocBool"
-    DocString {} -> "DocString"
-    DocNumber {} -> "DocNumber"
+    DocPrimitive t -> case t of
+      PrimitiveTypeNull -> "PrimitiveTypeNull"
+      PrimitiveTypeBool -> "PrimitiveTypeBool"
+      PrimitiveTypeString {} -> "PrimitiveTypeString"
+      PrimitiveTypeTime {} -> "PrimitiveTypeTime"
+      PrimitiveTypeNumber {} -> "PrimitiveTypeNumber"
     DocArray {} -> "DocArray"
     DocMap {} -> "DocMap"
     DocObjectOf {} -> "DocObjectOf"

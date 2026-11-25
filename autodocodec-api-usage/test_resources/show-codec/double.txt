@@ -1,7 +1,8 @@
-NumberCodec
+PrimitiveCodec
   Nothing
-  (NumberTypeIEEE754
-     FloatingTypeDouble
-     NonFiniteOptions
-       { nonFiniteAllowNaN = False , nonFiniteAllowInfinities = False }
-     Bounds { boundsLower = Nothing , boundsUpper = Nothing })
+  (PrimitiveTypeNumber
+     (NumberTypeIEEE754
+        FloatingTypeDouble
+        NonFiniteOptions
+          { nonFiniteAllowNaN = False , nonFiniteAllowInfinities = False }
+        Bounds { boundsLower = Nothing , boundsUpper = Nothing }))

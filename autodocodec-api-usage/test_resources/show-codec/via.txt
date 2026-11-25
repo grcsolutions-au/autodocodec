@@ -9,9 +9,9 @@ ReferenceCodec
            (RequiredKeyCodec
               "one"
               (Docs [ "first field" ] Nothing Nothing)
-              (StringCodec
+              (PrimitiveCodec
                  Nothing
-                 (StringTypePlain
+                 (PrimitiveTypeString
                     PlainStringTypeText
                     Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
         (BimapCodec
@@ -20,8 +20,8 @@ ReferenceCodec
            (RequiredKeyCodec
               "two"
               (Docs [ "second field" ] Nothing Nothing)
-              (StringCodec
+              (PrimitiveCodec
                  Nothing
-                 (StringTypePlain
+                 (PrimitiveTypeString
                     PlainStringTypeText
                     Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))

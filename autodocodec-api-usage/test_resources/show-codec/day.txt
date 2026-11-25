@@ -1,3 +1,6 @@
 ReferenceCodec
   "Day"
-  (StringCodec (Docs [] Nothing (Just _)) (Just "Day") StringTypeDay)
+  (PrimitiveCodec
+     (Docs [] Nothing (Just _))
+     (Just "Day")
+     (PrimitiveTypeTime TimeTypeDay))

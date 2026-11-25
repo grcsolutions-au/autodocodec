@@ -1,4 +1,6 @@
 ReferenceCodec
   "ZonedTime"
-  (StringCodec
-     (Docs [] Nothing (Just _)) (Just "ZonedTime") StringTypeZonedTime)
+  (PrimitiveCodec
+     (Docs [] Nothing (Just _))
+     (Just "ZonedTime")
+     (PrimitiveTypeTime TimeTypeZonedTime))

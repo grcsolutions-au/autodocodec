@@ -8,24 +8,27 @@ EitherCodec
         (EitherCodec
            DisjointUnion
            (ObjectOfCodec
-              Nothing (RequiredKeyCodec "Left" mempty (BoolCodec Nothing)))
+              Nothing
+              (RequiredKeyCodec
+                 "Left" mempty (PrimitiveCodec Nothing PrimitiveTypeBool)))
            (ObjectOfCodec
               Nothing
               (RequiredKeyCodec
                  "Right"
                  mempty
-                 (NumberCodec
+                 (PrimitiveCodec
                     Nothing
-                    (NumberTypeIsScientific
-                       (ScientificTypeScientific Nothing)
-                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))))
+                    (PrimitiveTypeNumber
+                       (NumberTypeIsScientific
+                          (ScientificTypeScientific Nothing)
+                          Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))))
   (ObjectOfCodec
      Nothing
      (RequiredKeyCodec
         "Right"
         mempty
-        (StringCodec
+        (PrimitiveCodec
            Nothing
-           (StringTypePlain
+           (PrimitiveTypeString
               PlainStringTypeText
               Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))

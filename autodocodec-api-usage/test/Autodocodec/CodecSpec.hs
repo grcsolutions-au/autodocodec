@@ -174,26 +174,26 @@ spec = do
         `shouldBe` NumberSchema (Bounds (Just 2) (Just 4)) Nothing
     it "parses a number that is a multiple of its multipleOf" $
       JSON.parseMaybe
-        (parseJSONVia (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds) :: JSONCodec Scientific))
+        (parseJSONVia (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds)) :: JSONCodec Scientific))
         (JSON.Number 1.5)
         `shouldBe` Just 1.5
     it "does not parse a number that is not a multiple of its multipleOf" $
       JSON.parseMaybe
-        (parseJSONVia (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds) :: JSONCodec Scientific))
+        (parseJSONVia (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds)) :: JSONCodec Scientific))
         (JSON.Number 1.25)
         `shouldBe` (Nothing :: Maybe Scientific)
     it "parses a number with a huge exponent that is a multiple of its multipleOf" $
       JSON.parseMaybe
-        (parseJSONVia (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds) :: JSONCodec Scientific))
+        (parseJSONVia (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds)) :: JSONCodec Scientific))
         (JSON.Number (scientific 1 1000000000))
         `shouldBe` Just (scientific 1 1000000000)
     it "does not parse a number with a tiny exponent that is not a multiple of its multipleOf" $
       JSON.parseMaybe
-        (parseJSONVia (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds) :: JSONCodec Scientific))
+        (parseJSONVia (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds)) :: JSONCodec Scientific))
         (JSON.Number (scientific 1 (-1000000000)))
         `shouldBe` (Nothing :: Maybe Scientific)
     it "carries its multipleOf into the schema" $
-      rootAssertion (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds) :: JSONCodec Scientific)
+      rootAssertion (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-1))) emptyBounds)) :: JSONCodec Scientific)
         `shouldBe` NumberSchema emptyBounds (multipleOf 0.1)
 
   describe "integerWithBoundsCodec" $ do
@@ -278,7 +278,7 @@ spec = do
       JSON.fromJSON (JSON.object [("title", "t"), ("examples", JSON.toJSON ["e" :: Text]), ("type", "string")])
         `shouldBe` JSON.Success (JSONSchema mempty {annotationTitle = Just "t", annotationExamples = ["e"]} (StringSchema emptyBounds))
     it "does not output the format of a time type" $
-      JSON.toJSON (rootSchema (StringCodec mempty Nothing StringTypeDay :: JSONCodec Day))
+      JSON.toJSON (rootSchema (PrimitiveCodec mempty Nothing (PrimitiveTypeTime TimeTypeDay) :: JSONCodec Day))
         `shouldBe` JSON.object [("type", "string")]
     it "parses a multipleOf that is a power of ten" $
       JSON.fromJSON (JSON.object [("type", "number"), ("multipleOf", JSON.Number 0.01)])

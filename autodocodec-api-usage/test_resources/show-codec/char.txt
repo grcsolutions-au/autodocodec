@@ -1,9 +1,9 @@
 BimapCodec
   _
   _
-  (StringCodec
+  (PrimitiveCodec
      (Docs [] Nothing (Just _))
      Nothing
-     (StringTypePlain
+     (PrimitiveTypeString
         PlainStringTypeString
         Bounds { boundsLower = Just 1 , boundsUpper = Just 1 }))

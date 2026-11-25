@@ -17,9 +17,9 @@ ReferenceCodec
                                    (RequiredKeyCodec
                                       "text"
                                       (Docs [ "a text" ] Nothing Nothing)
-                                      (StringCodec
+                                      (PrimitiveCodec
                                          Nothing
-                                         (StringTypePlain
+                                         (PrimitiveTypeString
                                             PlainStringTypeText
                                             Bounds
                                               { boundsLower = Nothing , boundsUpper = Nothing }))))
@@ -29,7 +29,7 @@ ReferenceCodec
                                    (RequiredKeyCodec
                                       "bool"
                                       (Docs [ "a bool" ] Nothing Nothing)
-                                      (BoolCodec Nothing))))
+                                      (PrimitiveCodec Nothing PrimitiveTypeBool))))
                              (BimapCodec
                                 _
                                 _
@@ -41,10 +41,10 @@ ReferenceCodec
                                       _
                                       (EitherCodec
                                          PossiblyJointUnion
-                                         (NullCodec Nothing)
-                                         (StringCodec
+                                         (PrimitiveCodec Nothing PrimitiveTypeNull)
+                                         (PrimitiveCodec
                                             Nothing
-                                            (StringTypePlain
+                                            (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
                                                  { boundsLower = Nothing
@@ -56,9 +56,9 @@ ReferenceCodec
                              (OptionalKeyCodec
                                 "optional"
                                 (Docs [ "an optional text" ] Nothing Nothing)
-                                (StringCodec
+                                (PrimitiveCodec
                                    Nothing
-                                   (StringTypePlain
+                                   (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds { boundsLower = Nothing , boundsUpper = Nothing })))))
                        (BimapCodec
@@ -72,10 +72,10 @@ ReferenceCodec
                                 _
                                 (EitherCodec
                                    PossiblyJointUnion
-                                   (NullCodec Nothing)
-                                   (StringCodec
+                                   (PrimitiveCodec Nothing PrimitiveTypeNull)
+                                   (PrimitiveCodec
                                       Nothing
-                                      (StringTypePlain
+                                      (PrimitiveTypeString
                                          PlainStringTypeText
                                          Bounds
                                            { boundsLower = Nothing , boundsUpper = Nothing })))))))
@@ -84,9 +84,9 @@ ReferenceCodec
                        _
                        (OptionalKeyWithDefaultCodec
                           "optional-with-default"
-                          (StringCodec
+                          (PrimitiveCodec
                              Nothing
-                             (StringTypePlain
+                             (PrimitiveTypeString
                                 PlainStringTypeText
                                 Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
                           _
@@ -102,9 +102,9 @@ ReferenceCodec
                           (ArrayOfCodec
                              Nothing
                              Bounds { boundsLower = Nothing , boundsUpper = Nothing }
-                             (StringCodec
+                             (PrimitiveCodec
                                 Nothing
-                                (StringTypePlain
+                                (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                        _
@@ -123,9 +123,9 @@ ReferenceCodec
                        _
                        (EitherCodec
                           PossiblyJointUnion
-                          (StringCodec
+                          (PrimitiveCodec
                              Nothing
-                             (StringTypePlain
+                             (PrimitiveTypeString
                                 PlainStringTypeText
                                 Bounds { boundsLower = Nothing , boundsUpper = Nothing }))
                           (BimapCodec
@@ -134,9 +134,9 @@ ReferenceCodec
                              (ArrayOfCodec
                                 Nothing
                                 Bounds { boundsLower = Nothing , boundsUpper = Nothing }
-                                (StringCodec
+                                (PrimitiveCodec
                                    Nothing
-                                   (StringTypePlain
+                                   (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))))
                     _
@@ -161,9 +161,9 @@ ReferenceCodec
                           _
                           (EqCodec
                              "Apple"
-                             (StringCodec
+                             (PrimitiveCodec
                                 Nothing
-                                (StringTypePlain
+                                (PrimitiveTypeString
                                    PlainStringTypeText
                                    Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                        (BimapCodec
@@ -176,9 +176,9 @@ ReferenceCodec
                                 _
                                 (EqCodec
                                    "Orange"
-                                   (StringCodec
+                                   (PrimitiveCodec
                                       Nothing
-                                      (StringTypePlain
+                                      (PrimitiveTypeString
                                          PlainStringTypeText
                                          Bounds
                                            { boundsLower = Nothing , boundsUpper = Nothing }))))
@@ -192,9 +192,9 @@ ReferenceCodec
                                       _
                                       (EqCodec
                                          "Banana"
-                                         (StringCodec
+                                         (PrimitiveCodec
                                             Nothing
-                                            (StringTypePlain
+                                            (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
                                                  { boundsLower = Nothing
@@ -205,9 +205,9 @@ ReferenceCodec
                                       _
                                       (EqCodec
                                          "Melon"
-                                         (StringCodec
+                                         (PrimitiveCodec
                                             Nothing
-                                            (StringTypePlain
+                                            (PrimitiveTypeString
                                                PlainStringTypeText
                                                Bounds
                                                  { boundsLower = Nothing
@@ -229,9 +229,9 @@ ReferenceCodec
                        _
                        (EqCodec
                           "circle"
-                          (StringCodec
+                          (PrimitiveCodec
                              Nothing
-                             (StringTypePlain
+                             (PrimitiveTypeString
                                 PlainStringTypeText
                                 Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                     (BimapCodec
@@ -244,9 +244,9 @@ ReferenceCodec
                              _
                              (EqCodec
                                 "square"
-                                (StringCodec
+                                (PrimitiveCodec
                                    Nothing
-                                   (StringTypePlain
+                                   (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds { boundsLower = Nothing , boundsUpper = Nothing }))))
                           (BimapCodec
@@ -254,9 +254,9 @@ ReferenceCodec
                              _
                              (EqCodec
                                 "rectangle"
-                                (StringCodec
+                                (PrimitiveCodec
                                    Nothing
-                                   (StringTypePlain
+                                   (PrimitiveTypeString
                                       PlainStringTypeText
                                       Bounds
                                         { boundsLower = Nothing

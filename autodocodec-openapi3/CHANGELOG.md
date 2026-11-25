@@ -16,8 +16,8 @@
   `ArrayBounds` are added as `minItems` and `maxItems`.
 * `Double` and `Float` codecs are documented with the formats `double` and
   `float`, using `openAPINumberFormat`, as the `openapi3` library does.
-* The format of a time `StringType` is added to the generated schemas as
-  `format`, using `openAPIStringFormat`, when OpenAPI 3.0 defines one.
+* The format of a `TimeType` is added to the generated schemas as
+  `format`, using `openAPITimeFormat`, when OpenAPI 3.0 defines one.
   OpenAPI 3.0 defines two time formats, `date` and `date-time`, so the time
   types are documented like this:
   * `Day` is a `date` and `ZonedTime` is a `date-time`, as in the `openapi3`

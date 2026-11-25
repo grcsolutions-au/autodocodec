@@ -86,7 +86,7 @@ instance HasCodec Text where
   codec = textCodec
 
 instance HasCodec LT.Text where
-  codec = StringCodec mempty Nothing (StringTypePlain PlainStringTypeLazyText emptyBounds)
+  codec = PrimitiveCodec mempty Nothing (PrimitiveTypeString PlainStringTypeLazyText emptyBounds)
 
 instance HasCodec Scientific where
   codec = scientificCodec
@@ -190,35 +190,35 @@ instance HasCodec Day where
   codec =
     named "Day" $
       withExample (fromGregorian 2016 7 22) $
-        StringCodec mempty (Just "Day") StringTypeDay
+        PrimitiveCodec mempty (Just "Day") (PrimitiveTypeTime TimeTypeDay)
 
 instance HasCodec LocalTime where
   codec =
     named "LocalTime" $
       withExample (LocalTime (fromGregorian 2016 7 22) (TimeOfDay 7 40 0)) $
-        StringCodec mempty (Just "LocalTime") StringTypeLocalTime
+        PrimitiveCodec mempty (Just "LocalTime") (PrimitiveTypeTime TimeTypeLocalTime)
 
 instance HasCodec UTCTime where
   codec =
     named "UTCTime" $
       withExample (UTCTime (fromGregorian 2016 7 22) 0) $
-        StringCodec mempty (Just "UTCTime") StringTypeUTCTime
+        PrimitiveCodec mempty (Just "UTCTime") (PrimitiveTypeTime TimeTypeUTCTime)
 
 instance HasCodec TimeOfDay where
   codec =
     named "TimeOfDay" $
       withExample (TimeOfDay 12 33 15) $
-        StringCodec mempty (Just "TimeOfDay") StringTypeTimeOfDay
+        PrimitiveCodec mempty (Just "TimeOfDay") (PrimitiveTypeTime TimeTypeTimeOfDay)
 
 instance HasCodec ZonedTime where
   codec =
     named "ZonedTime" $
       withExample (ZonedTime (LocalTime (fromGregorian 2016 7 22) (TimeOfDay 7 40 0)) (hoursToTimeZone 3)) $
-        StringCodec mempty (Just "ZonedTime") StringTypeZonedTime
+        PrimitiveCodec mempty (Just "ZonedTime") (PrimitiveTypeTime TimeTypeZonedTime)
 
 -- | 'NominalDiffTime' has a resolution of one picosecond.
 instance HasCodec NominalDiffTime where
-  codec = dimapCodec realToFrac realToFrac (NumberCodec mempty Nothing (NumberTypeIsScientific (ScientificTypeScientific (Just (-12))) emptyBounds) :: JSONCodec Scientific)
+  codec = dimapCodec realToFrac realToFrac (PrimitiveCodec mempty Nothing (PrimitiveTypeNumber (NumberTypeIsScientific (ScientificTypeScientific (Just (-12))) emptyBounds)) :: JSONCodec Scientific)
 
 instance HasCodec DiffTime where
   codec = dimapCodec realToFrac realToFrac (codec :: JSONCodec Scientific)

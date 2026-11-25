@@ -1,5 +1,5 @@
-StringCodec
+PrimitiveCodec
   Nothing
-  (StringTypePlain
+  (PrimitiveTypeString
      PlainStringTypeString
      Bounds { boundsLower = Nothing , boundsUpper = Nothing })

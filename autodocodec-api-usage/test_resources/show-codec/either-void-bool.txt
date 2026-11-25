@@ -2,4 +2,6 @@ EitherCodec
   DisjointUnion
   (ObjectOfCodec Nothing (RequiredKeyCodec "Left" mempty VoidCodec))
   (ObjectOfCodec
-     Nothing (RequiredKeyCodec "Right" mempty (BoolCodec Nothing)))
+     Nothing
+     (RequiredKeyCodec
+        "Right" mempty (PrimitiveCodec Nothing PrimitiveTypeBool)))
