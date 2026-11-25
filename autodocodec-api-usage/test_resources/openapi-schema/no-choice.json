@@ -1,0 +1,16 @@
+{
+    "components": {
+        "schemas": {
+            "NoChoice": {
+                "description": "No value can be decoded:\n  in the schema \"NoChoice\":\n    the discriminated union with the discriminator \"type\" has no choices",
+                "not": {}
+            }
+        }
+    },
+    "info": {
+        "title": "",
+        "version": ""
+    },
+    "openapi": "3.0.0",
+    "paths": {}
+}

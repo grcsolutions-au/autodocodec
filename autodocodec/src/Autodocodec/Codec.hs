@@ -1600,7 +1600,8 @@ discriminatedUnionCodec ::
   -- Use 'mapToDecoder' to produce the 'ObjectCodec's.
   --
   -- This must not be empty.  With an empty 'HashMap', the codec rejects
-  -- every value when decoding, and its documentation is undefined.
+  -- every value when decoding, and is documented as decoding nothing: see
+  -- 'Autodocodec.Document.DocError'.
   HashMap Discriminator (Text, ObjectCodec Void output) ->
   ObjectCodec input output
 discriminatedUnionCodec pn enc m = DiscriminatedUnionCodec (KeyName pn) enc (first SchemaName <$> m)

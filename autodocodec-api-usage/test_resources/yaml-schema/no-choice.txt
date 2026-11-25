@@ -1,0 +1,4 @@
+# No value can be decoded:
+#   in the schema "NoChoice":
+#     the discriminated union with the discriminator "type" has no choices
+[33m<nothing>[m

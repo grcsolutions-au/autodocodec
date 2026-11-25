@@ -31,6 +31,7 @@ spec = do
   yamlSchemaSpec @NullUnit "null"
   yamlSchemaSpec @Bool "bool"
   yamlSchemaSpec @Void "void"
+  yamlSchemaSpec @NoChoice "no-choice"
   yamlSchemaSpec @(Either Void Bool) "either-void-bool"
   yamlSchemaSpec @Ordering "ordering"
   yamlSchemaSpec @Char "char"

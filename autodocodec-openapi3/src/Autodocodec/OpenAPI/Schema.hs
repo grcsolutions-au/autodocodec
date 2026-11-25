@@ -13,9 +13,8 @@ import Autodocodec
 import Control.Lens (Lens', (&), (.~), (?~), (^.))
 import Control.Monad
 import qualified Data.Aeson as Aeson
-import qualified Data.HashMap.Strict as HashMap
 import qualified Data.HashMap.Strict.InsOrd as InsOrdHashMap
-import Data.List (sortOn)
+import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as M
 import Data.Maybe (fromMaybe)
 import Data.OpenApi as OpenAPI
@@ -32,16 +31,25 @@ declareNamedSchemaViaCodec proxy = declareNamedSchemaVia codec proxy
 --
 -- Every named schema of the codec is declared, once, including the codec's
 -- own if it has a name, and every use of a named schema is a @$ref@ to it.
+--
+-- A codec that decodes no value has a schema that matches no value, with why
+-- as its description: see 'documentCodec'.
 declareNamedSchemaVia :: JSONCodec value -> Proxy value -> Declare (Definitions Schema) NamedSchema
-declareNamedSchemaVia c' Proxy = do
+declareNamedSchemaVia c' Proxy = case documentCodec c' of
+  Right documentation -> declareDocumentation documentation
+  -- Nothing matches a schema that everything doesn't match.
+  Left e -> pure $ NamedSchema Nothing mempty {_schemaNot = Just (Inline mempty), _schemaDescription = Just (renderDocError e)}
+
+-- | Declare the named schemas of the documentation of a codec, and return
+-- the codec's own: see 'declareNamedSchemaVia'.
+declareDocumentation :: Documentation DocValue -> Declare (Definitions Schema) NamedSchema
+declareDocumentation Documentation {..} = do
   defs <- traverse goSchema docDefinitions
   declare $ InsOrdHashMap.fromList [(n, d) | (SchemaName n, d) <- M.toList defs]
   case docRoot of
     DocReference sn@(SchemaName n) -> pure $ NamedSchema (Just n) (M.findWithDefault mempty sn defs)
     _ -> NamedSchema Nothing <$> goSchema docRoot
   where
-    Documentation {..} = documentCodec c'
-
     -- The schema of a part of the codec, with its docs.
     goSchema :: DocValue -> Declare (Definitions Schema) Schema
     goSchema = \case
@@ -68,8 +76,6 @@ declareNamedSchemaVia c' Proxy = do
           mempty
             { _schemaType = Just OpenApiNull
             }
-      -- Nothing matches a schema that everything doesn't match.
-      DocVoid -> pure $ mempty {_schemaNot = Just (Inline mempty)}
       DocBool -> declareSchema (Proxy :: Proxy Bool)
       DocString t -> do
         s <- declareSchema (Proxy :: Proxy Text)
@@ -179,19 +185,16 @@ declareNamedSchemaVia c' Proxy = do
         s1s <- goObject oc1
         s2s <- goObject oc2
         pure [combineSchemasOr u (Inline (combineObjectSchemas s1s)) (Inline (combineObjectSchemas s2s))]
-      DocDiscriminatedUnion pn m -> do
-        -- The choices are in the order of their discriminator values, so
-        -- that the schema doesn't depend on the order of a 'HashMap'.
-        let choices = sortOn fst (HashMap.toList m)
-            d =
+      DocDiscriminatedUnion pn choices -> do
+        let d =
               Discriminator
                 { _discriminatorPropertyName = unKeyName pn,
-                  _discriminatorMapping = InsOrdHashMap.fromList [(dName, "#/components/schemas/" <> unSchemaName refName) | (dName, (refName, _)) <- choices]
+                  _discriminatorMapping = InsOrdHashMap.fromList [(dName, "#/components/schemas/" <> unSchemaName refName) | (dName, (refName, _)) <- NE.toList choices]
                 }
             mkSchema (dName, (refName, oc)) = do
               s <- goObject $ discriminatedBranch pn dName oc
               declareSpecificSchemaRef (Just (unSchemaName refName)) $ combineObjectSchemas s
-        ss <- traverse mkSchema choices
+        ss <- traverse mkSchema (NE.toList choices)
         pure
           [ mempty
               { _schemaDiscriminator = Just d,

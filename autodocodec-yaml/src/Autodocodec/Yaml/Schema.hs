@@ -91,10 +91,13 @@ objectSchemaChunksVia :: ObjectCodec input output -> [Chunk]
 objectSchemaChunksVia = unlinesChunks . documentationChunks docObjectChunks . documentObjectCodec
 
 -- | The documentation of a codec, followed by the definitions of the named
--- schemas it refers to.
-documentationChunks :: (a -> [[Chunk]]) -> Documentation a -> [[Chunk]]
-documentationChunks render (Documentation root definitions) =
-  render root ++ concat [defineChunks name (docValueChunks d) | (SchemaName name, d) <- M.toList definitions]
+-- schemas it refers to, or nothing, with why, for a codec that decodes
+-- nothing.
+documentationChunks :: (a -> [[Chunk]]) -> Either DocError (Documentation a) -> [[Chunk]]
+documentationChunks render = \case
+  Right (Documentation root definitions) ->
+    render root ++ concat [defineChunks name (docValueChunks d) | (SchemaName name, d) <- M.toList definitions]
+  Left e -> docToLines (renderDocError e) ++ nothingChunks
 
 indent :: [[Chunk]] -> [[Chunk]]
 indent = map ("  " :)
@@ -143,7 +146,6 @@ docValueChunks = \case
   where
     shapeChunks = \case
       DocNull -> nullChunks
-      DocVoid -> nothingChunks
       DocAny -> anyChunks
       DocBool -> boolChunks
       DocString t -> stringTypeChunks t
@@ -194,9 +196,7 @@ docObjectChunks = \case
   DocObjectPure -> objectAnyChunks
   o@(DocObjectAp {}) -> concatMap docObjectChunks (objectAllBranches o)
   DocObjectUnion u o1 o2 -> unionChunks u $ NE.map docObjectChunks (objectUnionBranches u o1 <> objectUnionBranches u o2)
-  DocDiscriminatedUnion pn m -> case NE.nonEmpty (discriminatedBranches pn m) of
-    Nothing -> objectAnyChunks
-    Just ne -> oneOfChunks $ NE.map docObjectChunks ne
+  DocDiscriminatedUnion pn choices -> oneOfChunks $ NE.map docObjectChunks (discriminatedBranches pn choices)
 
 unionChunks :: Union -> NonEmpty [[Chunk]] -> [[Chunk]]
 unionChunks = \case

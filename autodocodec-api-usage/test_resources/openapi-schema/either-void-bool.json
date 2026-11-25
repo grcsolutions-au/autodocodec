@@ -2,30 +2,15 @@
     "components": {
         "schemas": {
             "(Either Void Bool)": {
-                "oneOf": [
-                    {
-                        "properties": {
-                            "Left": {
-                                "not": {}
-                            }
-                        },
-                        "required": [
-                            "Left"
-                        ],
-                        "type": "object"
-                    },
-                    {
-                        "properties": {
-                            "Right": {
-                                "type": "boolean"
-                            }
-                        },
-                        "required": [
-                            "Right"
-                        ],
-                        "type": "object"
+                "properties": {
+                    "Right": {
+                        "type": "boolean"
                     }
-                ]
+                },
+                "required": [
+                    "Right"
+                ],
+                "type": "object"
             }
         }
     },

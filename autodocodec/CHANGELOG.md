@@ -137,8 +137,8 @@ The primitive codecs have changed too, which is also a breaking change:
   `BoundError` is a compile error.  For example,
   `Bounds $$(toFiniteLowerBoundTH 0) $$(toFiniteUpperBoundTH 1.5)`.
 * `VoidCodec` and `voidCodec`, a codec of a type with no values, like
-  `Void`: there is nothing to encode, and every value fails to decode.  It is
-  documented as matching no value, with `DocVoid`.
+  `Void`: there is nothing to encode, and every value fails to decode.  It
+  has no documentation: see `DocError`.
 * `doubleCodec` and `floatCodec`, codecs of a `Double` and a `Float`.
   There are no `HasCodec` instances for `Double` and `Float`, because which
   values that aren't finite to accept, and how, depends on the use: choose
@@ -189,6 +189,12 @@ The primitive codecs have changed too, which is also a breaking change:
   `documentObjectCodec`, along with `codecDocs`, `isBareNull`,
   `unionBranches`, `objectAllBranches`, `objectUnionBranches`,
   `discriminatedBranch` and `discriminatedBranches`.
+  The parts of a codec that decode nothing, like a `VoidCodec` or a
+  `DiscriminatedUnionCodec` without any choices, are left out: a choice of a
+  union that decodes nothing is left out, and so is an optional key whose
+  value decodes nothing.  A codec that decodes nothing has a `DocError`
+  instead of documentation, which says where in the codec and why:
+  `renderDocError` writes it as a message.
   A `DocValue` is a `DocReference` to a named schema, or a `DocInline` with
   the `Docs` of that part of the codec and its `DocShape`, like `DocString`.
   These return a `Documentation`: the tree, `docRoot`, and the definitions

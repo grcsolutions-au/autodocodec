@@ -12,9 +12,10 @@ import Autodocodec
 import Control.Applicative ((<|>))
 import Control.Monad
 import qualified Data.Aeson as Aeson
-import qualified Data.HashMap.Strict as HashMap
 import qualified Data.HashMap.Strict.InsOrd as InsOrdHashMap
 import Data.List
+import Data.List.NonEmpty (NonEmpty (..))
+import qualified Data.List.NonEmpty as NE
 import qualified Data.Map as M
 import Data.Proxy
 import Data.Scientific
@@ -33,16 +34,25 @@ declareNamedSchemaViaCodec proxy = declareNamedSchemaVia codec proxy
 -- Every named schema of the codec is declared, once, including the codec's
 -- own if it has a name, and every use of a named schema is a @$ref@ to it,
 -- apart from a choice of a union: see 'inlineSchema'.
+--
+-- Swagger 2 has no 'not', so a codec that decodes no value is documented as
+-- any value, with why as its description: see 'documentCodec'.  This is
+-- looser than the codec.
 declareNamedSchemaVia :: JSONCodec value -> Proxy value -> Declare (Definitions Schema) NamedSchema
-declareNamedSchemaVia c' Proxy = do
+declareNamedSchemaVia c' Proxy = case documentCodec c' of
+  Right documentation -> declareDocumentation documentation
+  Left e -> pure $ NamedSchema Nothing mempty {_schemaDescription = Just (renderDocError e)}
+
+-- | Declare the named schemas of the documentation of a codec, and return
+-- the codec's own: see 'declareNamedSchemaVia'.
+declareDocumentation :: Documentation DocValue -> Declare (Definitions Schema) NamedSchema
+declareDocumentation Documentation {..} = do
   defs <- M.traverseWithKey (inlineSchema . S.singleton) docDefinitions
   declare $ InsOrdHashMap.fromList [(n, d) | (SchemaName n, d) <- M.toList defs]
   case docRoot of
     DocReference sn@(SchemaName n) -> pure $ NamedSchema (Just n) (M.findWithDefault mempty sn defs)
     _ -> NamedSchema Nothing <$> inlineSchema S.empty docRoot
   where
-    Documentation {..} = documentCodec c'
-
     -- A part of the codec where it is used: a '$ref' if it is named.
     goRef :: Set SchemaName -> DocValue -> Declare (Definitions Schema) (Referenced Schema)
     goRef inlining = \case
@@ -75,9 +85,6 @@ declareNamedSchemaVia c' Proxy = do
     -- docs: see 'inlineSchema'.
     goShape :: Set SchemaName -> DocShape -> Declare (Definitions Schema) Schema
     goShape inlining = \case
-      -- Swagger 2 has no 'not', so a value that matches nothing is documented
-      -- as any value, with a description.  This is looser than the codec.
-      DocVoid -> pure $ mempty {_schemaDescription = Just "Matches no value."}
       DocNull ->
         pure $
           mempty
@@ -186,7 +193,7 @@ declareNamedSchemaVia c' Proxy = do
         ss1 <- goObject inlining oc1
         ss2 <- goObject inlining oc2
         pure [combineSchemaOr u (combineObjectSchemas ss1) (combineObjectSchemas ss2)]
-      DocDiscriminatedUnion pn m -> do
+      DocDiscriminatedUnion pn choices -> do
         -- Swagger 2 has no 'oneOf', so the choices are combined into one
         -- object.  Every choice has the same discriminator property, with the
         -- values of all of them, because combining two objects keeps the
@@ -202,7 +209,7 @@ declareNamedSchemaVia c' Proxy = do
                             { _schemaParamSchema =
                                 mempty
                                   { _paramSchemaType = Just SwaggerString,
-                                    _paramSchemaEnum = Just (Aeson.String <$> sort (HashMap.keys m))
+                                    _paramSchemaEnum = Just (Aeson.String . fst <$> NE.toList choices)
                                   }
                             }
                       )
@@ -210,13 +217,8 @@ declareNamedSchemaVia c' Proxy = do
                   _schemaParamSchema = mempty {_paramSchemaType = Just SwaggerObject}
                 }
             mkSchema (_, (_, oc)) = combineObjectSchemas . (++ [discriminatorSchema]) <$> goObject inlining oc
-        -- In the order of their discriminator values, so that the schema
-        -- doesn't depend on the order of a 'HashMap'.
-        ss <- traverse mkSchema (sortOn fst (HashMap.toList m))
-        let combined = case ss of
-              [] -> mempty
-              (s : ss') -> foldr (combineSchemaOr DisjointUnion) s ss'
-        pure [combined]
+        s :| ss <- traverse mkSchema choices
+        pure [foldr (combineSchemaOr DisjointUnion) s ss]
       DocObjectAp oc1 oc2 -> do
         ss1 <- goObject inlining oc1
         ss2 <- goObject inlining oc2

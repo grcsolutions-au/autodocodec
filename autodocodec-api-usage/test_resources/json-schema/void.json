@@ -1,4 +1,5 @@
 {
+    "$comment": "No value can be decoded:\n  decodes nothing: it is a void codec",
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "not": {}
 }

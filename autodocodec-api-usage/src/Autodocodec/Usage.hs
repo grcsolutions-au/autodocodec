@@ -1,5 +1,6 @@
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingVia #-}
+{-# LANGUAGE EmptyCase #-}
 {-# LANGUAGE FlexibleInstances #-}
 {-# LANGUAGE GeneralizedNewtypeDeriving #-}
 {-# LANGUAGE LambdaCase #-}
@@ -1067,6 +1068,16 @@ instance HasObjectCodec Expression where
             ("sum", ("SumExpression", mapToDecoder (uncurry SumExpression) lrFieldsCodec)),
             ("product", ("ProductExpression", mapToDecoder (uncurry ProductExpression) lrFieldsCodec))
           ]
+
+-- | A type without values, decoded by a discriminated union without any
+-- choices, which decodes no object.
+data NoChoice
+
+instance HasCodec NoChoice where
+  codec = object "NoChoice" objectCodec
+
+instance HasObjectCodec NoChoice where
+  objectCodec = discriminatedUnionCodec "type" (\case {}) HashMap.empty
 
 identityCodec :: (HasCodec a) => JSONCodec (Identity a)
 identityCodec = codec

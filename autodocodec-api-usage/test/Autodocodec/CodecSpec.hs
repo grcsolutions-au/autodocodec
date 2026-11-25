@@ -35,6 +35,7 @@ import Data.Map (Map)
 import qualified Data.Map as M
 import Data.Scientific (Scientific, scientific, toRealFloat)
 import Data.Text (Text)
+import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import Data.Time (Day)
 import Data.Typeable
@@ -268,16 +269,16 @@ spec = do
 
   describe "jsonSchemaVia with a title, example or format" $ do
     it "keeps descriptions together around a title" $
-      JSON.toJSON (documentRoot (jsonSchemaVia (withTitle "t" (textCodec <?> "inner") <?> "outer")))
+      JSON.toJSON (rootSchema (withTitle "t" (textCodec <?> "inner") <?> "outer"))
         `shouldBe` JSON.object [("$comment", "outer\ninner"), ("title", "t"), ("type", "string")]
     it "uses the outer title" $
-      JSON.toJSON (documentRoot (jsonSchemaVia (withTitle "outer" (withTitle "inner" textCodec))))
+      JSON.toJSON (rootSchema (withTitle "outer" (withTitle "inner" textCodec)))
         `shouldBe` JSON.object [("title", "outer"), ("type", "string")]
     it "parses a title and example back" $
       JSON.fromJSON (JSON.object [("title", "t"), ("examples", JSON.toJSON ["e" :: Text]), ("type", "string")])
         `shouldBe` JSON.Success (JSONSchema mempty {annotationTitle = Just "t", annotationExamples = ["e"]} (StringSchema emptyBounds))
     it "does not output the format of a time type" $
-      JSON.toJSON (documentRoot (jsonSchemaVia (StringCodec mempty Nothing StringTypeDay :: JSONCodec Day)))
+      JSON.toJSON (rootSchema (StringCodec mempty Nothing StringTypeDay :: JSONCodec Day))
         `shouldBe` JSON.object [("type", "string")]
     it "parses a multipleOf that is a power of ten" $
       JSON.fromJSON (JSON.object [("type", "number"), ("multipleOf", JSON.Number 0.01)])
@@ -406,8 +407,8 @@ spec = do
     it "is a number with the default options" $
       rootAssertion (withOptions False False emptyBounds) `shouldBe` NumberSchema emptyBounds Nothing
     it "documents an infinity on the side of the bound as no bound" $
-      jsonSchemaVia (withOptions False False (Bounds $$(toFiniteLowerBoundTH (-(1 / 0))) $$(toFiniteUpperBoundTH (1 / 0))))
-        `shouldBe` jsonSchemaVia (withOptions False False emptyBounds)
+      rootSchema (withOptions False False (Bounds $$(toFiniteLowerBoundTH (-(1 / 0))) $$(toFiniteUpperBoundTH (1 / 0))))
+        `shouldBe` rootSchema (withOptions False False emptyBounds)
 
   describe "voidCodec" $ do
     it "decodes no value" $
@@ -415,8 +416,17 @@ spec = do
         `shouldBe` replicate 5 (Left "Error in $: Cannot decode a Void." :: Either String Void)
     it "is the codec of Void" $
       showCodecABit (codec @Void) `shouldBe` "VoidCodec"
-    it "is documented as matching no value" $
-      JSON.toJSON (documentRoot (jsonSchemaVia voidCodec)) `shouldBe` JSON.object ["not" JSON..= JSON.object []]
+    it "is documented as matching no value, with why" $
+      jsonSchemaJSON (jsonSchemaVia voidCodec)
+        `shouldBe` JSON.object
+          [ "$comment" JSON..= ("No value can be decoded:\n  decodes nothing: it is a void codec" :: Text),
+            "$schema" JSON..= ("https://json-schema.org/draft/2020-12/schema" :: Text),
+            "not" JSON..= JSON.object []
+          ]
+    it "has no schema" $
+      case jsonSchemaVia voidCodec of
+        Left (DocErrorVoid _) -> pure ()
+        d -> expectationFailure $ "Unexpected schema: " <> show d
     it "reads back the schema that matches no value" $
       JSON.parseEither JSON.parseJSON (JSON.object ["not" JSON..= JSON.object []]) `shouldBe` Right (bare (NotSchema (bare AnySchema)))
     it "validates no value against the schema that matches no value" $
@@ -430,20 +440,24 @@ spec = do
         `shouldBe` [True, True, False]
       map (`validateAccordingTo` bareDocument (NotSchema (bare (NotSchema (bare AnySchema))))) [JSON.Null, JSON.Number 1, JSON.object []]
         `shouldBe` [True, True, True]
-    it "documents the void branch of a union as matching no value" $
+    it "documents a union with a void branch as its other branch" $
       rootAssertion (disjointEitherCodec voidCodec (codec @Bool))
-        `shouldBe` OneOfSchema (bare (NotSchema (bare AnySchema)) :| [bare BoolSchema])
+        `shouldBe` BoolSchema
+    it "validates the booleans that a union with a void branch encodes" $
+      forAllValid $ \b ->
+        validateAccordingTo (toJSONVia (codec @(Either Void Bool)) (Right b)) (documented (jsonSchemaViaCodec @(Either Void Bool)))
+          `shouldBe` True
 
   describe "jsonSchemaVia with a named codec" $ do
     let named' = named "a/b~c d" textCodec
     it "escapes the name of the definition in its reference" $
-      JSON.toJSON (documentRoot (jsonSchemaVia named'))
+      JSON.toJSON (rootSchema named')
         `shouldBe` JSON.object [("$ref", "#/$defs/a~1b~0c%20d")]
     it "reads the escaped reference back" $
-      JSON.fromJSON (JSON.toJSON (jsonSchemaVia named'))
-        `shouldBe` JSON.Success (jsonSchemaVia named')
+      JSON.fromJSON (JSON.toJSON (documented (jsonSchemaVia named')))
+        `shouldBe` JSON.Success (documented (jsonSchemaVia named'))
     it "validates a value through the reference" $
-      map (`validateAccordingTo` jsonSchemaVia named') [JSON.String "a", JSON.Null]
+      map (`validateAccordingTo` documented (jsonSchemaVia named')) [JSON.String "a", JSON.Null]
         `shouldBe` [True, False]
   describe "FromJSON JSONSchema" $ do
     let parseSchema :: JSON.Value -> Either String JSONSchema
@@ -575,7 +589,7 @@ spec = do
         toJSONVia (codecViaAeson "Ordering") (ordering :: Ordering)
           `shouldBe` JSON.toJSON ordering
     it "names the codec in the schema" $
-      documentRoot (jsonSchemaVia (codecViaAeson "Ordering" :: JSONCodec Ordering))
+      rootSchema (codecViaAeson "Ordering" :: JSONCodec Ordering)
         `shouldBe` JSONSchema mempty {annotationComment = Just "Ordering"} AnySchema
 
   describe "HasCodec (HashMap k v)" $
@@ -598,7 +612,7 @@ spec = do
         `shouldBe` [Just 0, Just 1, Just 5]
     it "renders an any-of schema" $
       rootAssertion (matchChoicesCodecAs PossiblyJointUnion [(matchOn 0, literalTextValueCodec (0 :: Int) "zero")] codec)
-        `shouldBe` AnyOfSchema (bare (ValueSchema (JSON.String "zero")) :| [documentRoot (jsonSchemaVia (codec @Int))])
+        `shouldBe` AnyOfSchema (bare (ValueSchema (JSON.String "zero")) :| [rootSchema (codec @Int)])
 
   describe "disjointMatchChoicesCodec" $ do
     it "encodes like matchChoicesCodec does" $
@@ -608,7 +622,7 @@ spec = do
         `shouldBe` [JSON.String "zero", JSON.String "one", JSON.Number 5]
     it "renders a one-of schema" $
       rootAssertion (matchChoicesCodecAs DisjointUnion [(matchOn 0, literalTextValueCodec (0 :: Int) "zero")] codec)
-        `shouldBe` OneOfSchema (bare (ValueSchema (JSON.String "zero")) :| [documentRoot (jsonSchemaVia (codec @Int))])
+        `shouldBe` OneOfSchema (bare (ValueSchema (JSON.String "zero")) :| [rootSchema (codec @Int)])
 
 instance GenValid Union where
   genValid = genValidStructurallyWithoutExtraChecking
@@ -616,7 +630,15 @@ instance GenValid Union where
 
 -- | The assertion of the root schema of a codec.
 rootAssertion :: ValueCodec input output -> Assertion
-rootAssertion = schemaAssertion . documentRoot . jsonSchemaVia
+rootAssertion = schemaAssertion . rootSchema
+
+-- | The root schema of a codec that decodes something.
+rootSchema :: ValueCodec input output -> JSONSchema
+rootSchema = documentRoot . documented . jsonSchemaVia
+
+-- | The schema of a codec that decodes something.
+documented :: Either DocError a -> a
+documented = either (error . T.unpack . renderDocError) id
 
 -- | A schema without annotations.
 bare :: Assertion -> JSONSchema

@@ -2,13 +2,13 @@
     "definitions": {
         "(Either Void Bool)": {
             "properties": {
-                "Left": {
-                    "description": "Matches no value."
-                },
                 "Right": {
                     "type": "boolean"
                 }
             },
+            "required": [
+                "Right"
+            ],
             "type": "object"
         }
     },

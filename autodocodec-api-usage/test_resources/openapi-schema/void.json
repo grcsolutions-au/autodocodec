@@ -2,6 +2,7 @@
     "components": {
         "schemas": {
             "Void": {
+                "description": "No value can be decoded:\n  decodes nothing: it is a void codec",
                 "not": {}
             }
         }

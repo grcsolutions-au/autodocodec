@@ -5,7 +5,9 @@
   JSON Schema.  This is a breaking change.
   * `jsonSchemaVia` and `jsonSchemaViaCodec` return a
     `JSONSchemaDocument JSONSchema`, and `jsonObjectSchemaVia` and
-    `jsonObjectSchemaViaCodec` a `JSONSchemaDocument ObjectSchema`.  A
+    `jsonObjectSchemaViaCodec` a `JSONSchemaDocument ObjectSchema`, or a
+    `DocError` from `autodocodec` if the codec decodes nothing: see
+    `jsonSchemaJSON` and `jsonObjectSchemaJSON` for JSON either way.  A
     document has the root schema and every definition, in one `$defs` at the
     root.  It is written with `"$schema"` set to the 2020-12 draft.
   * A `JSONSchema` is a record of its `Annotations` (`$comment`, `title`,
@@ -42,8 +44,13 @@
 * Reading a schema from JSON is strict: after the annotations, the other keys
   must be those of exactly one `Assertion`, or it fails and names the keys it
   doesn't support.
-* A `VoidCodec`, like that of `Void`, is documented as `{"not": {}}`, which
-  matches no value.
+* A codec that decodes no value, like that of `Void`, has no schema.
+  `jsonSchemaJSON` writes it as `{"not": {}}`, which matches no value, with
+  why in its `$comment`.
+  `jsonObjectSchemaJSON` writes an object codec that decodes no object as
+  `{"type": "object", "not": {"type": "object"}}`.
+* A part of a codec that decodes nothing, like a `VoidCodec`, is left
+  out of the documentation, so `Either Void Bool` is documented as `Bool`.
 * Array schemas have `minItems` and `maxItems`, and integer and number
   schemas have `multipleOf`.  They are output, parsed, and checked by
   `validateAccordingTo`.
@@ -64,11 +71,16 @@
 * `NotSchema` and `ObjectNotSchema`, the `not` keyword.
 * `JSONSchemaDocument`, `DefinitionName`, `Annotations`, `Assertion`,
   `MultipleOf`, `multipleOf`, `unMultipleOf` and `PropertySchema`.
+* `jsonSchemaJSON` and `jsonObjectSchemaJSON`.
 ### Removed
 * `CommentSchema`, `WithDefSchema`, `ObjectKeySchema`, `ObjectAnySchema` and `KeyRequirement`: see the table
   above.
 * The `Ord` instances of `JSONSchema` and `ObjectSchema`.
 * The dependency on `unordered-containers`.
+### Fixed
+* A `discriminatedUnionCodec` without any choices is documented as matching
+  no object, as it decodes no object.  It used to be documented as any
+  object.
 ## [0.2.0.2] - 2026-07-14
 
 ### Changed

@@ -36,6 +36,7 @@ spec :: Spec
 spec = do
   showCodecSpec @NullUnit "null"
   showCodecSpec @Void "void"
+  showCodecSpec @NoChoice "no-choice"
   showCodecSpec @(Either Void Bool) "either-void-bool"
   showCodecSpec @Bool "bool"
   showCodecSpec @Ordering "ordering"

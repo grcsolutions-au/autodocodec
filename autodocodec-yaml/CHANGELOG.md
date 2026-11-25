@@ -4,7 +4,10 @@
 * `schemaChunkLinesVia`, the lines of `schemaChunksVia`, so that they can be
   indented or put after something else on the first line.
 ### Changed
-* A `VoidCodec`, like that of `Void`, is shown as `<nothing>` in schemas.
+* A codec that decodes no value, like that of `Void`, is shown as
+  `<nothing>` in schemas, after comments that say why.
+* A part of a codec that decodes nothing, like a `VoidCodec`, is left
+  out of the documentation, so `Either Void Bool` is documented as `Bool`.
 * A `Double` or `Float` that isn't finite is encoded as the string `NaN`,
   `Infinity` or `-Infinity`, as it is in JSON.
 * A `Double`, `Float` or `Scientific`, and a number in a `Value`, is encoded
@@ -38,6 +41,9 @@
   `jsonObjectSchemaChunkLines`, which rendered a `JSONSchema`.  Render the
   codec instead, with `schemaChunksVia`, `schemaChunkLinesVia` or
   `objectSchemaChunksVia`, which show more of it.
+### Fixed
+* A `discriminatedUnionCodec` without any choices is shown as `<nothing>`,
+  as it decodes no object.  It used to be shown as any object.
 
 ## [0.4.0.3] - 2026-07-14
 

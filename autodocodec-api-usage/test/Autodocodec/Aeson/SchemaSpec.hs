@@ -36,6 +36,7 @@ import Data.Scientific
 import qualified Data.Semigroup as Semigroup
 import Data.Set (Set)
 import Data.Text (Text)
+import qualified Data.Text as T
 import qualified Data.Text.Lazy as LT
 import Data.Time
 import Data.Void
@@ -51,6 +52,13 @@ spec :: Spec
 spec = do
   jsonSchemaSpec @NullUnit "null"
   jsonSchemaSpec' @Void "void"
+  jsonSchemaSpec' @NoChoice "no-choice"
+  jsonObjectSchemaGoldenSpec @NoChoice "no-choice"
+  describe "a discriminated union without choices" $
+    it "has no schema" $
+      case jsonObjectSchemaViaCodec @NoChoice of
+        Left (DocErrorNoChoices "type" []) -> pure ()
+        d -> expectationFailure $ "Unexpected schema: " <> show d
   jsonSchemaSpec @Bool "bool"
   jsonSchemaSpec @Ordering "ordering"
   jsonSchemaSpec @Char "char"
@@ -285,15 +293,10 @@ jsonObjectSchemaSpec ::
   Spec
 jsonObjectSchemaSpec filePath =
   describe ("jsonObjectSchemaSpec @" <> nameOf @a) $ do
-    it "outputs the same object schema as before" $
-      pureGoldenJSONFile
-        ("test_resources/json-object-schema/" <> filePath <> ".json")
-        (JSON.toJSON (jsonObjectSchemaViaCodec @a))
-    it "reads back the object schema it outputs" $
-      readsBack (jsonObjectSchemaViaCodec @a)
+    jsonObjectSchemaGoldenSpec @a filePath
     it "validates all encoded values" $
       forAllValid $ \(a :: a) ->
-        let schema = jsonObjectSchemaViaCodec @a
+        let schema = documented (jsonObjectSchemaViaCodec @a)
             encoded = JSON.Object (toJSONObjectViaCodec a)
          in if validateObjectAccordingTo encoded schema
               then pure ()
@@ -314,6 +317,18 @@ jsonObjectSchemaSpec filePath =
                           ppShow schema
                         ]
                     ]
+
+-- | The golden test of 'jsonObjectSchemaSpec', and reading it back, for a
+-- type that may have no values to generate.
+jsonObjectSchemaGoldenSpec :: forall a. (HasObjectCodec a) => FilePath -> Spec
+jsonObjectSchemaGoldenSpec filePath = do
+  it "outputs the same object schema as before" $
+    pureGoldenJSONFile
+      ("test_resources/json-object-schema/" <> filePath <> ".json")
+      (jsonObjectSchemaJSON (jsonObjectSchemaViaCodec @a))
+  -- A codec that decodes nothing has no schema to read back.
+  it "reads back the object schema it outputs" $
+    either (const (pure ())) readsBack (jsonObjectSchemaViaCodec @a)
 
 jsonSchemaSpec ::
   forall a.
@@ -343,7 +358,7 @@ jsonSchemaSpecVia c skip filePath =
     jsonSchemaGoldenSpecVia c filePath
     it "validates all encoded values" $
       forAllValid $ \(a :: a) ->
-        let schema = jsonSchemaVia c
+        let schema = documented (jsonSchemaVia c)
             encoded = toJSONVia c a
          in not (skip a) ==>
               if validateAccordingTo encoded schema
@@ -378,9 +393,14 @@ jsonSchemaGoldenSpecVia c filePath = do
   it "outputs the same schema as before" $
     pureGoldenJSONFile
       ("test_resources/json-schema/" <> filePath <> ".json")
-      (JSON.toJSON (jsonSchemaVia c))
+      (jsonSchemaJSON (jsonSchemaVia c))
+  -- A codec that decodes nothing has no schema to read back.
   it "reads back the schema it outputs" $
-    readsBack (jsonSchemaVia c)
+    either (const (pure ())) readsBack (jsonSchemaVia c)
+
+-- | The schema of a codec that decodes something.
+documented :: Either DocError a -> a
+documented = either (error . T.unpack . renderDocError) id
 
 -- | Check that a document reads back from its JSON as one with the same JSON.
 --

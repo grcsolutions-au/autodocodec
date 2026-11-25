@@ -1,7 +1,7 @@
 {
     "definitions": {
         "Void": {
-            "description": "Matches no value."
+            "description": "No value can be decoded:\n  decodes nothing: it is a void codec"
         }
     },
     "info": {

@@ -4,8 +4,10 @@
 
 ### Added
 
-* A `VoidCodec`, like that of `Void`, is documented as matching no value,
-  with `not: {}`.
+* A codec that decodes no value, like that of `Void`, is documented as
+  matching no value, with `not: {}`, and why as its description.
+* A part of a codec that decodes nothing, like a `VoidCodec`, is left
+  out of the documentation, so `Either Void Bool` is documented as `Bool`.
 * Support for `Docs`: titles and examples are added to the generated
   schemas, as well as descriptions.
 * The `multipleOf` of a `ScientificTypeIntegral` is added to the generated schemas as
@@ -56,6 +58,9 @@
 
 ### Fixed
 
+* A `discriminatedUnionCodec` without any choices is documented as matching
+  no value, with `not: {}`, as it decodes no object.  It used to be an empty
+  `oneOf`, which JSON Schema, and so OpenAPI 3.0, doesn't allow.
 * The documentation and default value of an object field whose type has a named
   schema are no longer dropped.
   Such a field's schema is a `$ref` to a definition that every use of the type

@@ -1,0 +1,13 @@
+{
+    "definitions": {
+        "NoChoice": {
+            "description": "No value can be decoded:\n  in the schema \"NoChoice\":\n    the discriminated union with the discriminator \"type\" has no choices"
+        }
+    },
+    "info": {
+        "title": "",
+        "version": ""
+    },
+    "paths": {},
+    "swagger": "2.0"
+}

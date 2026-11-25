@@ -38,6 +38,7 @@ spec :: Spec
 spec = do
   nixOptionTypeSpec @NullUnit "null"
   nixOptionTypeSpec @Void "void"
+  nixOptionTypeSpec @NoChoice "no-choice"
   nixOptionTypeSpec @Bool "bool"
   nixOptionTypeSpec @Ordering "ordering"
   nixOptionTypeSpec @Char "char"

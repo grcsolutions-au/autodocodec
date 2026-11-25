@@ -58,6 +58,7 @@ spec = do
   -- Only the golden: every value encodes to null, which the property skips.
   swaggerSchemaSpec' @NullUnit "null"
   swaggerSchemaSpec' @Void "void"
+  swaggerSchemaSpec' @NoChoice "no-choice"
   swaggerSchemaSpec' @(Either Void Bool) "either-void-bool"
   swaggerSchemaSpec @Bool "bool"
   swaggerSchemaSpec @Ordering "ordering"
@@ -141,11 +142,17 @@ spec = do
   swaggerNullableSpec
   -- Swagger 2 has no 'oneOf', so a Double is documented as a number, whatever
   -- it decodes.
-  -- Swagger 2 has no 'not', so no value is documented as any value, with a
-  -- description.
-  describe "voidCodec" $
-    it "describes that it matches no value" $
-      Swagger._schemaDescription (swaggerSchemaOf voidCodec) `shouldBe` Just "Matches no value."
+  -- Swagger 2 has no 'not', so no value is documented as any value, with why
+  -- as its description.
+  describe "a codec that decodes nothing" $ do
+    it "documents an object with keys and a discriminated union without choices as any value, with why" $
+      let c = object "Pair" ((,) <$> requiredField' "a" .= fst <*> objectCodec .= snd) :: JSONCodec (Text, NoChoice)
+       in swaggerSchemaOf c `shouldBe` mempty {Swagger._schemaDescription = either (Just . renderDocError) (const Nothing) (documentCodec c)}
+    it "documents a void codec as any value, with why" $
+      swaggerSchemaOf voidCodec `shouldBe` mempty {Swagger._schemaDescription = Just "No value can be decoded:\n  decodes nothing: it is a void codec"}
+    it "documents a value that may be null or decodes nothing as null" $
+      Swagger._paramSchemaType (Swagger._schemaParamSchema (swaggerSchemaOf (maybeCodec voidCodec)))
+        `shouldBe` Just Swagger.SwaggerNull
   describe "realCodec" $
     it "documents a Double that decodes NaN and the infinities as a number" $
       swaggerSchemaOf (realCodec FloatingTypeDouble (NonFiniteOptions True True) emptyBounds)
@@ -261,9 +268,9 @@ swaggerDocCompositionSpec =
                 )
          in discriminator
               `shouldBe` Just (True, Swagger.Inline (Just Swagger.SwaggerString), Swagger.Inline (Just ["literal", "product", "sum"]))
-      it "documents a discriminated union with no choices as anything" $
-        swaggerSchemaOf (object "Empty" (discriminatedUnionCodec "type" absurd mempty) :: JSONCodec Void)
-          `shouldBe` mempty
+      it "documents a discriminated union with no choices as any value, with why" $
+        let c = object "Empty" (discriminatedUnionCodec "type" absurd mempty) :: JSONCodec Void
+         in swaggerSchemaOf c `shouldBe` mempty {Swagger._schemaDescription = either (Just . renderDocError) (const Nothing) (documentCodec c)}
 
 -- | Swagger 2 has no 'nullable' and no 'oneOf', so a value that may be null is
 -- documented as its other choice.  This is stricter than the codec, which

@@ -1,6 +1,2 @@
-# one of
-[ Left: # required
-    <nothing>
-, Right: # required
-    <boolean>
-]
+Right: # required
+  <boolean>

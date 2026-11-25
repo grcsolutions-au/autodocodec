@@ -4,8 +4,10 @@
 
 ### Added
 
-* A `VoidCodec`, like that of `Void`, is documented as any value with the
-  description `Matches no value.`, because Swagger 2 has no `not`.
+* A codec that decodes no value, like that of `Void`, is documented as any
+  value, with why as its description, because Swagger 2 has no `not`.
+* A part of a codec that decodes nothing, like a `VoidCodec`, is left
+  out of the documentation, so `Either Void Bool` is documented as `Bool`.
 * Support for `Docs`: titles and examples are added to the generated
   schemas, as well as descriptions.
 * The `multipleOf` of a `ScientificTypeIntegral` is added to the generated schemas as
@@ -26,6 +28,10 @@
 
 ### Fixed
 
+* A `discriminatedUnionCodec` without any choices decodes no object, so it is
+  documented as any value, with why as its description, like other codecs
+  that decode no value.  It used to have an empty `enum`, which isn't valid
+  Swagger 2.
 * The schema of a codec that refers to itself, like `Recursive`, now has its
   name, so it isn't declared a second time under another name.
 * The default value of an optional field is on the field's schema.  It used

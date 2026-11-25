@@ -66,6 +66,7 @@ spec = do
   openAPISchemaSpecViaDeclareSchemaRef @NullUnit "null"
   -- Only the golden: these have no values to generate.
   openAPISchemaSpec' @Void "void"
+  openAPISchemaSpec' @NoChoice "no-choice"
   openAPISchemaSpecViaDeclareSchemaRef @Void "void"
   openAPISchemaSpec' @(Either Void Bool) "either-void-bool"
   openAPISchemaSpec @Bool "bool"
@@ -233,6 +234,12 @@ spec = do
     xdescribe "doesn't hold: codec sets nullable True on the or-null field" $
       openAPIToSchemaEquivalenceSpec @GenericOptionalOrNullRecord
   openAPIDocCompositionSpec
+  describe "a codec that decodes nothing" $
+    it "documents an object with keys and a discriminated union without choices as not anything, with why" $
+      let c = object "Pair" ((,) <$> requiredField' "a" .= fst <*> objectCodec .= snd) :: JSONCodec (Text, NoChoice)
+          s = openAPISchemaOf c
+       in (OpenAPI._schemaNot s, OpenAPI._schemaDescription s)
+            `shouldBe` (Just (OpenAPI.Inline mempty), either (Just . renderDocError) (const Nothing) (documentCodec c))
   describe "voidCodec" $
     it "documents no value as not anything" $
       OpenAPI._schemaNot (openAPISchemaOf voidCodec) `shouldBe` Just (OpenAPI.Inline mempty)

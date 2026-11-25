@@ -1,0 +1,5 @@
+{
+    "$comment": "No value can be decoded:\n  in the schema \"NoChoice\":\n    the discriminated union with the discriminator \"type\" has no choices",
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "not": {}
+}

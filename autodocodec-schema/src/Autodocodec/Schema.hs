@@ -13,6 +13,8 @@ module Autodocodec.Schema
     jsonSchemaVia,
     jsonObjectSchemaViaCodec,
     jsonObjectSchemaVia,
+    jsonSchemaJSON,
+    jsonObjectSchemaJSON,
     JSONSchemaDocument (..),
     DefinitionName (..),
     JSONSchema (..),
@@ -233,15 +235,18 @@ instance ToJSON (JSONSchemaDocument ObjectSchema) where
   toJSON = documentToJSON objectSchemaPairs
 
 documentToJSON :: (a -> [JSON.Pair]) -> JSONSchemaDocument a -> JSON.Value
-documentToJSON rootPairs (JSONSchemaDocument definitions root) =
-  JSON.object $
-    concat
-      [ ["$schema" .= schemaDialect],
-        [ "$defs" .= JSON.object [Compat.toKey name .= s | (DefinitionName name, s) <- M.toList definitions]
-        | not (M.null definitions)
-        ],
-        rootPairs root
-      ]
+documentToJSON rootPairs = JSON.object . documentPairs rootPairs
+
+-- | The keys of a document.
+documentPairs :: (a -> [JSON.Pair]) -> JSONSchemaDocument a -> [JSON.Pair]
+documentPairs rootPairs (JSONSchemaDocument definitions root) =
+  concat
+    [ ["$schema" .= schemaDialect],
+      [ "$defs" .= JSON.object [Compat.toKey name .= s | (DefinitionName name, s) <- M.toList definitions]
+      | not (M.null definitions)
+      ],
+      rootPairs root
+    ]
 
 instance ToJSON JSONSchema where
   toJSON = JSON.object . schemaPairs
@@ -490,17 +495,42 @@ parseObjectSchema o = do
               ++ [(k, s) | (k, s) <- InsOrdHashMap.toList properties, k `notElem` required]
       pure $ ObjectProperties $ InsOrdHashMap.fromList [(k, PropertySchema (k `elem` required) s) | (k, s) <- ordered]
 
-jsonSchemaViaCodec :: forall a. (HasCodec a) => JSONSchemaDocument JSONSchema
+jsonSchemaViaCodec :: forall a. (HasCodec a) => Either DocError (JSONSchemaDocument JSONSchema)
 jsonSchemaViaCodec = jsonSchemaVia (codec @a)
 
-jsonSchemaVia :: ValueCodec input output -> JSONSchemaDocument JSONSchema
-jsonSchemaVia = documentVia docValueJSONSchema . documentCodec
+-- | The JSON Schema of a codec, or why it decodes no value: see
+-- 'documentCodec', and 'jsonSchemaJSON' for its JSON either way.
+jsonSchemaVia :: ValueCodec input output -> Either DocError (JSONSchemaDocument JSONSchema)
+jsonSchemaVia = fmap (documentVia docValueJSONSchema) . documentCodec
 
-jsonObjectSchemaViaCodec :: forall a. (HasObjectCodec a) => JSONSchemaDocument ObjectSchema
+jsonObjectSchemaViaCodec :: forall a. (HasObjectCodec a) => Either DocError (JSONSchemaDocument ObjectSchema)
 jsonObjectSchemaViaCodec = jsonObjectSchemaVia (objectCodec @a)
 
-jsonObjectSchemaVia :: ObjectCodec input output -> JSONSchemaDocument ObjectSchema
-jsonObjectSchemaVia = documentVia docObjectJSONSchema . documentObjectCodec
+-- | The JSON Schema of an object codec, or why it decodes no object: see
+-- 'documentObjectCodec', and 'jsonObjectSchemaJSON' for its JSON either way.
+jsonObjectSchemaVia :: ObjectCodec input output -> Either DocError (JSONSchemaDocument ObjectSchema)
+jsonObjectSchemaVia = fmap (documentVia docObjectJSONSchema) . documentObjectCodec
+
+-- | The JSON of a schema, or of why a codec decodes no value: a document
+-- that matches no value, @{"not": {}}@, with the message of the 'DocError'
+-- as its @$comment@.
+jsonSchemaJSON :: Either DocError (JSONSchemaDocument JSONSchema) -> JSON.Value
+jsonSchemaJSON = \case
+  Right document -> toJSON document
+  Left e -> toJSON $ JSONSchemaDocument M.empty $ JSONSchema mempty {annotationComment = Just (renderDocError e)} (NotSchema (bare AnySchema))
+
+-- | The JSON of an object schema, or of why a codec decodes no object: a
+-- document that matches no object,
+-- @{"type": "object", "not": {"type": "object"}}@, with the message of the
+-- 'DocError' as its @$comment@.  It can't be read back as an object schema,
+-- which has no @$comment@ of its own.
+jsonObjectSchemaJSON :: Either DocError (JSONSchemaDocument ObjectSchema) -> JSON.Value
+jsonObjectSchemaJSON = \case
+  Right document -> toJSON document
+  Left e ->
+    JSON.object $
+      ("$comment" .= renderDocError e)
+        : documentPairs objectSchemaPairs (JSONSchemaDocument M.empty (ObjectNotSchema (ObjectProperties InsOrdHashMap.empty)))
 
 -- | A document with a schema of the root, and every definition.
 documentVia :: (a -> b) -> Documentation a -> JSONSchemaDocument b
@@ -519,7 +549,6 @@ docValueJSONSchema = \case
   DocInline ds shape ->
     JSONSchema (docsAnnotations ds) $ case shape of
       DocNull -> NullSchema
-      DocVoid -> NotSchema (bare AnySchema)
       DocAny -> AnySchema
       DocBool -> BoolSchema
       DocString t -> StringSchema (stringTypeBounds t)
@@ -570,9 +599,7 @@ docObjectJSONSchema = \case
      in case u of
           DisjointUnion -> ObjectOneOfSchema schemas
           PossiblyJointUnion -> ObjectAnyOfSchema schemas
-  DocDiscriminatedUnion pn m -> case NE.nonEmpty (discriminatedBranches pn m) of
-    Nothing -> ObjectProperties InsOrdHashMap.empty
-    Just ne -> ObjectOneOfSchema (docObjectJSONSchema <$> ne)
+  DocDiscriminatedUnion pn choices -> ObjectOneOfSchema (docObjectJSONSchema <$> discriminatedBranches pn choices)
 
 -- | The schema of one property: the schema of its value, with the docs of
 -- the key, and its default value, before the annotations of the value.

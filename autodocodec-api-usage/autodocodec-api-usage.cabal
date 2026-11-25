@@ -80,6 +80,7 @@ extra-source-files:
     test_resources/json-object-schema/legacy-object.json
     test_resources/json-object-schema/legacy-value.json
     test_resources/json-object-schema/lists-example.json
+    test_resources/json-object-schema/no-choice.json
     test_resources/json-object-schema/optional-fields.json
     test_resources/json-object-schema/overlap.json
     test_resources/json-object-schema/these.json
@@ -120,6 +121,7 @@ extra-source-files:
     test_resources/json-schema/monoid-last.json
     test_resources/json-schema/mutually-recursive.json
     test_resources/json-schema/natural.json
+    test_resources/json-schema/no-choice.json
     test_resources/json-schema/nominal-difftime.json
     test_resources/json-schema/nonempty-text.json
     test_resources/json-schema/null.json
@@ -227,6 +229,7 @@ extra-source-files:
     test_resources/nix/options/monoid-last-type.nix
     test_resources/nix/options/mutually-recursive-type.nix
     test_resources/nix/options/natural-type.nix
+    test_resources/nix/options/no-choice-type.nix
     test_resources/nix/options/nominal-difftime-type.nix
     test_resources/nix/options/nonempty-text-type.nix
     test_resources/nix/options/null-type.nix
@@ -321,6 +324,7 @@ extra-source-files:
     test_resources/openapi-schema/monoid-last.json
     test_resources/openapi-schema/mutually-recursive.json
     test_resources/openapi-schema/natural.json
+    test_resources/openapi-schema/no-choice.json
     test_resources/openapi-schema/nominal-difftime.json
     test_resources/openapi-schema/nonempty-text.json
     test_resources/openapi-schema/null.json
@@ -387,6 +391,7 @@ extra-source-files:
     test_resources/show-codec/monoid-last.txt
     test_resources/show-codec/mutually-recursive.txt
     test_resources/show-codec/natural.txt
+    test_resources/show-codec/no-choice.txt
     test_resources/show-codec/nonempty-text.txt
     test_resources/show-codec/null.txt
     test_resources/show-codec/object.txt
@@ -456,6 +461,7 @@ extra-source-files:
     test_resources/swagger-schema/monoid-last.json
     test_resources/swagger-schema/mutually-recursive.json
     test_resources/swagger-schema/natural.json
+    test_resources/swagger-schema/no-choice.json
     test_resources/swagger-schema/nominal-difftime.json
     test_resources/swagger-schema/nonempty-text.json
     test_resources/swagger-schema/null.json
@@ -539,6 +545,7 @@ extra-source-files:
     test_resources/yaml-schema-plain/multiline-default.txt
     test_resources/yaml-schema-plain/mutually-recursive.txt
     test_resources/yaml-schema-plain/natural.txt
+    test_resources/yaml-schema-plain/no-choice.txt
     test_resources/yaml-schema-plain/nominal-difftime.txt
     test_resources/yaml-schema-plain/nonempty-text.txt
     test_resources/yaml-schema-plain/null.txt
@@ -599,6 +606,7 @@ extra-source-files:
     test_resources/yaml-schema/multiline-default.txt
     test_resources/yaml-schema/mutually-recursive.txt
     test_resources/yaml-schema/natural.txt
+    test_resources/yaml-schema/no-choice.txt
     test_resources/yaml-schema/nominal-difftime.txt
     test_resources/yaml-schema/nonempty-text.txt
     test_resources/yaml-schema/null.txt

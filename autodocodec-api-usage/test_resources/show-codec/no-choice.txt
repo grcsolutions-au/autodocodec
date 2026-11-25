@@ -1,0 +1,4 @@
+ReferenceCodec
+  "NoChoice"
+  (ObjectOfCodec
+     (Just "NoChoice") (DiscriminatedUnionCodec "type" _ []))
