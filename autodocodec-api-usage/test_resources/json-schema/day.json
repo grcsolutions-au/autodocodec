@@ -4,6 +4,7 @@
             "examples": [
                 "2016-07-22"
             ],
+            "format": "date",
             "type": "string"
         }
     },

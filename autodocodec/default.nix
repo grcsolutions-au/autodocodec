@@ -1,7 +1,7 @@
 { mkDerivation, aeson, base, bytestring, containers, dlist, doctest
 , hashable, integer-logarithms, lib, mtl, scientific
-, template-haskell, text, time, unordered-containers, validity
-, validity-scientific, vector
+, template-haskell, text, time, unordered-containers, uuid-types
+, validity, validity-scientific, vector
 }:
 mkDerivation {
   pname = "autodocodec";
@@ -10,7 +10,7 @@ mkDerivation {
   libraryHaskellDepends = [
     aeson base bytestring containers dlist hashable integer-logarithms
     mtl scientific template-haskell text time unordered-containers
-    validity validity-scientific vector
+    uuid-types validity validity-scientific vector
   ];
   testHaskellDepends = [ base doctest ];
   homepage = "https://github.com/NorfairKing/autodocodec#readme";

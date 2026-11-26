@@ -25,6 +25,7 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import Data.GenValidity.UUID ()
 import qualified Data.HashMap.Strict.InsOrd as InsOrdHashMap
 import Data.Int
 import Data.List.NonEmpty (NonEmpty (..))
@@ -39,6 +40,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Void
 import Data.Word
 import Numeric.Natural
@@ -94,6 +96,7 @@ spec = do
   jsonSchemaSpec @(Set Text) "set-text"
   jsonSchemaSpec @(Map Text Int) "map-text-ind"
   jsonSchemaSpec @Day "day"
+  jsonSchemaSpec @UUID "uuid"
   jsonSchemaSpec @LocalTime "local-time"
   jsonSchemaSpec @UTCTime "utc-time"
   jsonSchemaSpec @TimeOfDay "time-of-day"
@@ -197,6 +200,10 @@ instance GenValid DefinitionName where
   genValid = genValidStructurallyWithoutExtraChecking
   shrinkValid = shrinkValidStructurallyWithoutExtraFiltering
 
+instance GenValid StringFormat where
+  genValid = elements [minBound .. maxBound]
+  shrinkValid _ = []
+
 instance GenValid MultipleOf where
   genValid =
     oneof
@@ -211,7 +218,7 @@ instance GenValid Assertion where
     NotSchema s -> AnySchema : schemaAssertion s : (NotSchema <$> shrinkValid s)
     NullSchema -> [AnySchema]
     BoolSchema -> [AnySchema]
-    StringSchema mBounds -> AnySchema : (StringSchema <$> shrinkValid mBounds)
+    StringSchema mBounds mf -> AnySchema : (uncurry StringSchema <$> shrinkValid (mBounds, mf))
     IntegerSchema mBounds mm -> AnySchema : (uncurry IntegerSchema <$> shrinkValid (mBounds, mm))
     NumberSchema mBounds mm -> AnySchema : (uncurry NumberSchema <$> shrinkValid (mBounds, mm))
     MapSchema s -> AnySchema : schemaAssertion s : (MapSchema <$> shrinkValid s)
@@ -229,7 +236,7 @@ instance GenValid Assertion where
       else
         oneof
           [ IntegerSchema <$> genValid <*> genValid,
-            StringSchema <$> genValid,
+            StringSchema <$> genValid <*> genValid,
             NumberSchema <$> genValid <*> genValid,
             ArraySchema <$> genValid <*> resize (n - 1) genValid,
             MapSchema <$> resize (n - 1) genValid,

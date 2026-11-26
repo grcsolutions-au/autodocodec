@@ -49,11 +49,12 @@ library
     , hashable
     , integer-logarithms
     , mtl
-    , scientific
+    , scientific >=0.3.11
     , template-haskell
     , text
     , time
     , unordered-containers
+    , uuid-types
     , validity
     , validity-scientific
     , vector

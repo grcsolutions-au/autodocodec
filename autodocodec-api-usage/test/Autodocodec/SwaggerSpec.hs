@@ -26,6 +26,7 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import Data.GenValidity.UUID ()
 import Data.Int
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map (Map)
@@ -42,6 +43,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Vector (Vector)
 import Data.Void
 import Data.Word
@@ -96,6 +98,7 @@ spec = do
   swaggerSchemaSpec @(Set Text) "set-text"
   swaggerSchemaSpec @(Map Text Int) "map-text-int"
   swaggerSchemaSpec @Day "day"
+  swaggerSchemaSpec @UUID "uuid"
   swaggerSchemaSpec @LocalTime "local-time"
   swaggerSchemaSpec @UTCTime "utc-time"
   swaggerSchemaSpec @TimeOfDay "time-of-day"
@@ -182,6 +185,9 @@ swaggerDocCompositionSpec =
     it "documents a UTCTime as a date-time" $
       formatAndExample (swaggerSchemaOf (codec @UTCTime))
         `shouldBe` (Just "date-time", Just "2016-07-22T00:00:00Z")
+    it "documents a UUID as the swagger2 library does" $
+      formatAndExample (swaggerSchemaOf (codec @UUID))
+        `shouldBe` formatAndExample (Swagger.toSchema (Proxy :: Proxy UUID))
     it "documents a LocalTime with only its example" $
       formatAndExample (swaggerSchemaOf (codec @LocalTime))
         `shouldBe` (Nothing, Just "2016-07-22T07:40:00")

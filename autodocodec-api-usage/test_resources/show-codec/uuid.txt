@@ -1,0 +1,4 @@
+ReferenceCodec
+  "UUID"
+  (PrimitiveCodec
+     (Docs [] Nothing (Just _)) (Just "UUID") PrimitiveTypeUUID)

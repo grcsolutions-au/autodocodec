@@ -27,10 +27,15 @@ extra-source-files:
     test_resources/error/example-error-bool-number.txt
     test_resources/error/example-error-fruit-number.txt
     test_resources/error/int-error-big.txt
+    test_resources/error/int-multiple-of-3-error-4.txt
+    test_resources/error/int-with-bounds-error-5.txt
     test_resources/error/int8-error-200.txt
+    test_resources/error/int8-error-fraction.txt
+    test_resources/error/integer-error-big.txt
     test_resources/error/lazy-text-error-null.txt
     test_resources/error/list-text-error-string.txt
     test_resources/error/maybe-text-error-object.txt
+    test_resources/error/natural-error-negative.txt
     test_resources/error/null-error-number.txt
     test_resources/error/null-error-string.txt
     test_resources/error/object-error-array.txt
@@ -39,10 +44,12 @@ extra-source-files:
     test_resources/error/ordering-error-string.txt
     test_resources/error/recursive-error-recurse-string.txt
     test_resources/error/scientific-error-string.txt
+    test_resources/error/scientific-with-bounds-error-5.txt
     test_resources/error/string-error-object.txt
     test_resources/error/string-with-bounds-error-too-long.txt
     test_resources/error/string-with-bounds-error-too-short.txt
     test_resources/error/text-error-bool.txt
+    test_resources/error/uuid-error-not-a-uuid.txt
     test_resources/error/word-error-negative.txt
     test_resources/error/word8-error-300.txt
     test_resources/exact-error/bool-error-number.txt
@@ -56,7 +63,12 @@ extra-source-files:
     test_resources/exact-error/example-error-missing-required.txt
     test_resources/exact-error/example-error-string.txt
     test_resources/exact-error/int-error-unsafe.txt
+    test_resources/exact-error/int-with-bounds-error-5.txt
+    test_resources/exact-error/int8-error-200.txt
+    test_resources/exact-error/int8-error-fraction.txt
+    test_resources/exact-error/integer-error-unsafe.txt
     test_resources/exact-error/list-text-number.txt
+    test_resources/exact-error/natural-error-negative.txt
     test_resources/exact-error/non-empty-text-empty.txt
     test_resources/exact-error/null-error-number.txt
     test_resources/exact-error/null-error-string.txt
@@ -74,6 +86,7 @@ extra-source-files:
     test_resources/exact-error/these-error-invalid-discriminator.txt
     test_resources/exact-error/these-error-missing-discriminator.txt
     test_resources/exact-error/these-error-unknown-discriminator.txt
+    test_resources/exact-error/uuid-error-not-a-uuid.txt
     test_resources/json-object-schema/commented-fields.json
     test_resources/json-object-schema/example.json
     test_resources/json-object-schema/expression.json
@@ -141,6 +154,7 @@ extra-source-files:
     test_resources/json-schema/these.json
     test_resources/json-schema/time-of-day.json
     test_resources/json-schema/utc-time.json
+    test_resources/json-schema/uuid.json
     test_resources/json-schema/value.json
     test_resources/json-schema/very-comment.json
     test_resources/json-schema/via.json
@@ -250,6 +264,7 @@ extra-source-files:
     test_resources/nix/options/unsettable-type.nix
     test_resources/nix/options/unsettable-values.json
     test_resources/nix/options/utc-time-type.nix
+    test_resources/nix/options/uuid-type.nix
     test_resources/nix/options/value-type.nix
     test_resources/nix/options/very-comment-type.nix
     test_resources/nix/options/via-type.nix
@@ -344,6 +359,7 @@ extra-source-files:
     test_resources/openapi-schema/these.json
     test_resources/openapi-schema/time-of-day.json
     test_resources/openapi-schema/utc-time.json
+    test_resources/openapi-schema/uuid.json
     test_resources/openapi-schema/value.json
     test_resources/openapi-schema/vector-text.json
     test_resources/openapi-schema/very-comment.json
@@ -410,6 +426,7 @@ extra-source-files:
     test_resources/show-codec/these.txt
     test_resources/show-codec/time-of-day.txt
     test_resources/show-codec/utc-time.txt
+    test_resources/show-codec/uuid.txt
     test_resources/show-codec/value.txt
     test_resources/show-codec/vector-text.txt
     test_resources/show-codec/very-comment.txt
@@ -481,6 +498,7 @@ extra-source-files:
     test_resources/swagger-schema/these.json
     test_resources/swagger-schema/time-of-day.json
     test_resources/swagger-schema/utc-time.json
+    test_resources/swagger-schema/uuid.json
     test_resources/swagger-schema/value.json
     test_resources/swagger-schema/vector-text.json
     test_resources/swagger-schema/very-comment.json
@@ -563,6 +581,7 @@ extra-source-files:
     test_resources/yaml-schema-plain/these.txt
     test_resources/yaml-schema-plain/time-of-day.txt
     test_resources/yaml-schema-plain/utc-time.txt
+    test_resources/yaml-schema-plain/uuid.txt
     test_resources/yaml-schema-plain/value.txt
     test_resources/yaml-schema-plain/very-comment.txt
     test_resources/yaml-schema-plain/via.txt
@@ -624,6 +643,7 @@ extra-source-files:
     test_resources/yaml-schema/these.txt
     test_resources/yaml-schema/time-of-day.txt
     test_resources/yaml-schema/utc-time.txt
+    test_resources/yaml-schema/uuid.txt
     test_resources/yaml-schema/value.txt
     test_resources/yaml-schema/very-comment.txt
     test_resources/yaml-schema/via.txt
@@ -729,6 +749,7 @@ test-suite autodocodec-api-usage-test
     , genvalidity-sydtest-aeson
     , genvalidity-text
     , genvalidity-time
+    , genvalidity-uuid
     , http-api-data
     , insert-ordered-containers
     , openapi3
@@ -745,6 +766,7 @@ test-suite autodocodec-api-usage-test
     , text
     , time
     , unordered-containers
+    , uuid-types
     , vector
     , yaml
   default-language: Haskell2010

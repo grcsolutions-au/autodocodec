@@ -38,6 +38,7 @@ import qualified Data.Set as S
 import Data.Text (Text)
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import qualified Data.UUID.Types as UUID
 import Data.Vector (Vector)
 import Data.Void
 import Data.Word
@@ -215,6 +216,13 @@ instance HasCodec ZonedTime where
     named "ZonedTime" $
       withExample (ZonedTime (LocalTime (fromGregorian 2016 7 22) (TimeOfDay 7 40 0)) (hoursToTimeZone 3)) $
         PrimitiveCodec mempty (Just "ZonedTime") (PrimitiveTypeTime TimeTypeZonedTime)
+
+-- | The name, format and example match the openapi3 and swagger2 libraries.
+instance HasCodec UUID.UUID where
+  codec =
+    named "UUID" $
+      withExample UUID.nil $
+        PrimitiveCodec mempty (Just "UUID") PrimitiveTypeUUID
 
 -- | 'NominalDiffTime' has a resolution of one picosecond.
 instance HasCodec NominalDiffTime where

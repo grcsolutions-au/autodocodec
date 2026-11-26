@@ -29,6 +29,8 @@
   * `LocalTime` and `TimeOfDay` have no format, because they have no offset,
     which a `date-time` must have.
     The `openapi3` library gives them `yyyy-mm-ddThh:MM:ss` and `hh:MM:ss`.
+* A `UUID` is documented as the `openapi3` library does: a `uuid`, with the
+  nil UUID as its example.
     Their schemas still have their name and an example.
 
 ### Changed

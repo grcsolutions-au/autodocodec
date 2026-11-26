@@ -1,0 +1,3 @@
+Parse error:
+Rejecting number that would cause excessive memory usage: 1.0e10000
+parsing Integer failed, number 1e+10000 has an exponent of 10000, but it must not be greater than 1024

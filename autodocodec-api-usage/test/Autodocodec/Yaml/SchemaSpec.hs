@@ -19,6 +19,7 @@ import Data.Set (Set)
 import Data.Text (Text)
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Void
 import Data.Word
 import Numeric.Natural
@@ -64,6 +65,7 @@ spec = do
   yamlSchemaSpec @(Set Text) "set-text"
   yamlSchemaSpec @(Map Text Int) "map-text-int"
   yamlSchemaSpec @Day "day"
+  yamlSchemaSpec @UUID "uuid"
   yamlSchemaSpec @LocalTime "local-time"
   yamlSchemaSpec @UTCTime "utc-time"
   yamlSchemaSpec @TimeOfDay "time-of-day"

@@ -33,12 +33,14 @@ library:
   - hashable
   - integer-logarithms
   - mtl
-  - scientific
-  - scientific
+  # 0.3.11 has toBoundedIntegerOrErrorReason, which says why a number
+  # doesn't fit in an integer type.
+  - scientific >=0.3.11
   - template-haskell
   - text
   - time
   - unordered-containers
+  - uuid-types
   - validity
   - validity-scientific
   - vector

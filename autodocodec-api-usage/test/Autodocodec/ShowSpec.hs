@@ -24,6 +24,7 @@ import Data.Set (Set)
 import Data.Text (Text)
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Vector (Vector)
 import Data.Void
 import Data.Word
@@ -73,6 +74,7 @@ spec = do
   showCodecSpec @(Set Text) "set-text"
   showCodecSpec @(Map Text Int) "map-text-int"
   showCodecSpec @Day "day"
+  showCodecSpec @UUID "uuid"
   showCodecSpec @LocalTime "local-time"
   showCodecSpec @UTCTime "utc-time"
   showCodecSpec @TimeOfDay "time-of-day"

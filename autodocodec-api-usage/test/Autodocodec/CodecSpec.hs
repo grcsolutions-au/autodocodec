@@ -37,7 +37,7 @@ import Data.Scientific (Scientific, scientific, toRealFloat)
 import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
-import Data.Time (Day)
+import Data.Time (Day, TimeOfDay)
 import Data.Typeable
 import qualified Data.Vector as V
 import Data.Void (Void)
@@ -82,7 +82,7 @@ spec = do
         `shouldBe` (Nothing :: Maybe String)
     it "carries its bounds into the schema" $
       rootAssertion (stringWithBoundsCodec (Bounds (Just 2) (Just 4)))
-        `shouldBe` StringSchema (Bounds (Just 2) (Just 4))
+        `shouldBe` StringSchema (Bounds (Just 2) (Just 4)) Nothing
 
   describe "checkStringBounds" $ do
     let allows b s = isRight (checkStringBounds b s)
@@ -234,7 +234,7 @@ spec = do
         `shouldBe` Right (scientific 1 (-1000000000))
     it "says which multiple a number isn't a multiple of" $
       checkMinimumExponent (Just (-12)) (scientific 1 (-13))
-        `shouldBe` Left "Number 1.0e-13 is not a multiple of 1.0e-12"
+        `shouldBe` Left "number 1.0e-13 is not a multiple of 1.0e-12"
 
   describe "checkMultipleOf" $ do
     it "accepts a multiple" $
@@ -242,7 +242,7 @@ spec = do
     it "accepts a negative multiple" $
       checkMultipleOf (Just 3) (-9 :: Integer) `shouldBe` Right (-9)
     it "says which number a value isn't a multiple of" $
-      checkMultipleOf (Just 3) (7 :: Integer) `shouldBe` Left "Number 7 is not a multiple of 3"
+      checkMultipleOf (Just 3) (7 :: Integer) `shouldBe` Left "number 7 is not a multiple of 3"
 
   describe "validateAccordingTo" $ do
     it "accepts an integer that is a multiple of the schema's multipleOf" $
@@ -276,10 +276,19 @@ spec = do
         `shouldBe` JSON.object [("title", "outer"), ("type", "string")]
     it "parses a title and example back" $
       JSON.fromJSON (JSON.object [("title", "t"), ("examples", JSON.toJSON ["e" :: Text]), ("type", "string")])
-        `shouldBe` JSON.Success (JSONSchema mempty {annotationTitle = Just "t", annotationExamples = ["e"]} (StringSchema emptyBounds))
-    it "does not output the format of a time type" $
+        `shouldBe` JSON.Success (JSONSchema mempty {annotationTitle = Just "t", annotationExamples = ["e"]} (StringSchema emptyBounds Nothing))
+    it "outputs the format of a date" $
       JSON.toJSON (rootSchema (PrimitiveCodec mempty Nothing (PrimitiveTypeTime TimeTypeDay) :: JSONCodec Day))
+        `shouldBe` JSON.object [("format", "date"), ("type", "string")]
+    it "outputs no format for a time of day, which has no offset from UTC" $
+      JSON.toJSON (rootSchema (PrimitiveCodec mempty Nothing (PrimitiveTypeTime TimeTypeTimeOfDay) :: JSONCodec TimeOfDay))
         `shouldBe` JSON.object [("type", "string")]
+    it "parses a format back" $
+      JSON.fromJSON (JSON.object [("format", "date-time"), ("type", "string")])
+        `shouldBe` JSON.Success (bare (StringSchema emptyBounds (Just StringFormatDateTime)))
+    it "does not parse a format that it doesn't know" $
+      (JSON.fromJSON (JSON.object [("format", "dat"), ("type", "string")]) :: JSON.Result JSONSchema)
+        `shouldBe` JSON.Error "Unsupported format: \"dat\""
     it "parses a multipleOf that is a power of ten" $
       JSON.fromJSON (JSON.object [("type", "number"), ("multipleOf", JSON.Number 0.01)])
         `shouldBe` JSON.Success (bare (NumberSchema emptyBounds (multipleOf 0.01)))
@@ -433,7 +442,7 @@ spec = do
       map (`validateAccordingTo` bareDocument (NotSchema (bare AnySchema))) [JSON.Null, JSON.Number 1, JSON.object []]
         `shouldBe` [False, False, False]
     it "reads and validates the schemas of not any other schema" $ do
-      let notString = NotSchema (bare (StringSchema emptyBounds))
+      let notString = NotSchema (bare (StringSchema emptyBounds Nothing))
       JSON.parseEither JSON.parseJSON (JSON.object ["not" JSON..= JSON.object ["type" JSON..= ("string" :: Text)]])
         `shouldBe` Right (bare notString)
       map (`validateAccordingTo` bareDocument notString) [JSON.Number 1, JSON.Null, JSON.String "a"]

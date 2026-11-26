@@ -501,6 +501,7 @@ documentedPrimitive = \case
   t@PrimitiveTypeBool -> t
   t@PrimitiveTypeString {} -> t
   t@PrimitiveTypeTime {} -> t
+  t@PrimitiveTypeUUID -> t
 
 -- | A 'NumberType' without a @multipleOf@ of @0@, which 'checkMultipleOf'
 -- doesn't check, so that it isn't documented.

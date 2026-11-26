@@ -27,7 +27,7 @@
 
   | Before | After |
   | --- | --- |
-  | `JSONSchema` constructors, like `StringSchema b` | `JSONSchema annotations (StringSchema b)`, with the constructor in `Assertion` |
+  | `JSONSchema` constructors, like `StringSchema b` | `JSONSchema annotations (StringSchema b mFormat)`, with the constructor in `Assertion` |
   | `CommentSchema c s` | `annotationComment = Just c` |
   | `WithDefSchema defs s` | `JSONSchemaDocument defs s` |
   | `RefSchema name` | `RefSchema (DefinitionName name)` |
@@ -69,6 +69,11 @@
   discriminator values, instead of the order of a `HashMap`.
 ### Added
 * `NotSchema` and `ObjectNotSchema`, the `not` keyword.
+* `StringFormat`, the `format` of a string schema: `date`, `date-time` and
+  `uuid`.  A `Day` is a `date`, and a `UTCTime` or `ZonedTime` a
+  `date-time`.  A `LocalTime` or `TimeOfDay` has no format, because it has
+  no offset from UTC, which every time format that JSON Schema defines has.
+  A format is an annotation: `validateAccordingTo` doesn't check it.
 * `JSONSchemaDocument`, `DefinitionName`, `Annotations`, `Assertion`,
   `MultipleOf`, `multipleOf`, `unMultipleOf` and `PropertySchema`.
 * `jsonSchemaJSON` and `jsonObjectSchemaJSON`.

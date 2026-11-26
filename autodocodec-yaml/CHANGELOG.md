@@ -3,6 +3,7 @@
 ### Added
 * `schemaChunkLinesVia`, the lines of `schemaChunksVia`, so that they can be
   indented or put after something else on the first line.
+* A `UUID` is shown as `<string> # uuid` in schemas.
 ### Changed
 * A codec that decodes no value, like that of `Void`, is shown as
   `<nothing>` in schemas, after comments that say why.

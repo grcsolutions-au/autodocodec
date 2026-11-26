@@ -72,6 +72,7 @@ valueCodecNixOptionTypeWithin within = fmap simplifyOptionType . go
         PrimitiveTypeBool -> OptionTypeSimple "lib.types.bool"
         PrimitiveTypeString {} -> OptionTypeSimple "lib.types.str"
         PrimitiveTypeTime {} -> OptionTypeSimple "lib.types.str"
+        PrimitiveTypeUUID -> OptionTypeSimple "lib.types.str"
         PrimitiveTypeNumber nt -> numberTypeNixType nt -- TODO bounds?
         -- An enum of no values: Nix accepts no value for it.
       VoidCodec _ -> Just (OptionTypeEnum [])

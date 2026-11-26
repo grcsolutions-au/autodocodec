@@ -24,6 +24,7 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import Data.GenValidity.UUID ()
 import Data.Int
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map (Map)
@@ -37,6 +38,7 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Vector (Vector)
 import Data.Void (Void)
 import Data.Word
@@ -87,6 +89,7 @@ spec = do
   yamlCodecSpec @(Set Text)
   yamlCodecSpec @(Map Text Int)
   yamlCodecSpec @Day
+  yamlCodecSpec @UUID
   yamlCodecSpec @LocalTime
   yamlCodecSpec @UTCTime
   yamlCodecSpec @TimeOfDay

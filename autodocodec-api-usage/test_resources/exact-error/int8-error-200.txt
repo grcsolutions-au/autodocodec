@@ -1,0 +1,3 @@
+Parse error:
+Integer is out of bounds: 200
+parsing Int8 failed, number 200 is bigger than the upper bound 127

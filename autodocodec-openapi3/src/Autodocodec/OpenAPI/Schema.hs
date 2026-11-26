@@ -91,6 +91,8 @@ declareDocumentation Documentation {..} = do
         PrimitiveTypeBool -> declareSchema (Proxy :: Proxy Bool)
         PrimitiveTypeString _ bounds -> stringSchema bounds Nothing
         PrimitiveTypeTime tt -> stringSchema emptyBounds (openAPITimeFormat tt)
+        -- OpenAPI 3.0 leaves formats open, and "uuid" is the one tools use.
+        PrimitiveTypeUUID -> stringSchema emptyBounds (Just "uuid")
         PrimitiveTypeNumber t -> do
           s <- case t of
             NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> declareSchema (Proxy :: Proxy Integer)

@@ -52,6 +52,7 @@ import qualified Data.Text.Lazy.Builder as TB
 import qualified Data.Text.Lazy.Builder.Int as TB
 import Data.Text.Lazy.Builder.Scientific (formatScientificBuilder)
 import Data.Time (Day, LocalTime, TimeOfDay, UTCTime, ZonedTime)
+import Data.UUID.Types (UUID)
 import Data.Validity
 import Data.Validity.Scientific ()
 import Data.Vector (Vector)
@@ -338,6 +339,9 @@ data PrimitiveType p where
   PrimitiveTypeString :: !(PlainStringType s) -> !StringBounds -> PrimitiveType s
   -- | A @string@ with a time, as the type that the 'TimeType' stands for
   PrimitiveTypeTime :: !(TimeType t) -> PrimitiveType t
+  -- | A @string@ with a UUID, as a 'UUID', in the format that aeson writes it
+  -- in, like @550e8400-e29b-41d4-a716-446655440000@
+  PrimitiveTypeUUID :: PrimitiveType UUID
   -- | A @number@, as the type that the 'NumberType' stands for, with its
   -- bounds
   PrimitiveTypeNumber :: !(NumberType n) -> PrimitiveType n
@@ -476,6 +480,20 @@ timeTypeToText t a = withTimeType t $ case JSON.toJSON a of
 timeTypeFromText :: TimeType t -> Text -> Either String t
 timeTypeFromText t text = withTimeType t $ JSON.parseEither JSON.parseJSON (JSON.String text)
 
+-- | The text of a UUID, as aeson writes it.
+--
+-- For interpreters that work with the text of a string rather than JSON, like
+-- the YAML encoder.
+uuidToText :: UUID -> Text
+uuidToText u = case JSON.toJSON u of
+  JSON.String text -> text
+  -- aeson writes a UUID as a string.
+  v -> error $ "uuidToText: aeson did not write a string, but " <> show v
+
+-- | Read a UUID from its text, as aeson does.
+uuidFromText :: Text -> Either String UUID
+uuidFromText text = JSON.parseEither JSON.parseJSON (JSON.String text)
+
 -- | Bounds on the number of items in an array, both inclusive.
 --
 -- These are checked and documented.
@@ -592,11 +610,16 @@ boundedBounds =
 
 -- | Check if a number falls within given 'NumberBounds'.
 checkBounds :: (Show a, Ord a) => Bounds a -> a -> Either String a
-checkBounds Bounds {..} s =
+checkBounds bounds s = first (\why -> unwords ["Number", show s, why]) (boundsReason bounds s)
+
+-- | Check a value against bounds, with why it is outside them, like
+-- @is bigger than the upper bound 127@.
+boundsReason :: (Show a, Ord a) => Bounds a -> a -> Either String a
+boundsReason Bounds {..} s =
   case boundsLower of
-    Just lo | s < lo -> Left $ unwords ["Number", show s, "is smaller than the lower bound", show lo]
+    Just lo | s < lo -> Left $ unwords ["is smaller than the lower bound", show lo]
     _ -> case boundsUpper of
-      Just hi | s > hi -> Left $ unwords ["Number", show s, "is bigger than the upper bound", show hi]
+      Just hi | s > hi -> Left $ unwords ["is bigger than the upper bound", show hi]
       _ -> Right s
 
 -- | Check that an integer is a multiple of the given one, if there is one.
@@ -607,16 +630,14 @@ checkMultipleOf mm i = case mm of
   Just m
     | m /= 0,
       i `rem` m /= 0 ->
-        Left $ unwords ["Number", show i, "is not a multiple of", show m]
+        Left $ unwords ["number", show i, "is not a multiple of", show m]
   _ -> Right i
 
 -- | Which Haskell integer type a 'ScientificTypeIntegral' number is.
 --
 -- Interpreters match on this to find out the type: see 'withIntegralType'.
--- The decoders use aeson's instance for the type, which checks its range.
--- For 'Integer' and 'Natural', aeson refuses a number with an exponent above
--- @1024@, so that a number like @1e1000000000@ isn't turned into an integer
--- with a billion digits.
+-- The decoders convert a number to the type with 'integralTypeFromScientific',
+-- which says why a number isn't of the type.
 data IntegralType i where
   IntegralTypeInteger :: IntegralType Integer
   IntegralTypeNatural :: IntegralType Natural
@@ -666,6 +687,63 @@ integralTypeBounds = \case
   IntegralTypeWord16 -> boundedBounds
   IntegralTypeWord32 -> boundedBounds
   IntegralTypeWord64 -> boundedBounds
+
+-- | The name of the integer type that an 'IntegralType' stands for, like
+-- @Int8@.
+integralTypeName :: IntegralType i -> String
+integralTypeName t = drop (length ("IntegralType" :: String)) (show t)
+
+-- | Convert a 'Scientific' read from JSON to the integer type that an
+-- 'IntegralType' stands for, or say why it isn't one.
+--
+-- A bounded type is converted with 'toBoundedIntegerOrErrorReason', which
+-- says whether the number isn't an integer, or is outside the range of the
+-- type.  An 'Integer' or 'Natural' is converted with aeson's instance, after
+-- the checks that it would fail: the number must be an integer, a 'Natural'
+-- mustn't be negative, and the exponent of the number must be at most
+-- @1024@, as aeson requires, so that a number like @1e1000000000@ isn't
+-- turned into an integer with a billion digits.
+--
+-- This is safe for numbers with any exponent.
+--
+-- >>> integralTypeFromScientific IntegralTypeInt8 200
+-- Left "number 200 is bigger than the upper bound 127"
+-- >>> integralTypeFromScientific IntegralTypeInt8 1.5
+-- Left "number 1.5 is not an integer"
+integralTypeFromScientific :: IntegralType i -> Scientific -> Either String i
+integralTypeFromScientific t s = case t of
+  IntegralTypeInteger -> unbounded
+  IntegralTypeNatural
+    | Scientific.isInteger s && s < 0 -> Left $ unwords [number, "is smaller than the lower bound 0"]
+    | otherwise -> unbounded
+  IntegralTypeInt -> bounded
+  IntegralTypeInt8 -> bounded
+  IntegralTypeInt16 -> bounded
+  IntegralTypeInt32 -> bounded
+  IntegralTypeInt64 -> bounded
+  IntegralTypeWord -> bounded
+  IntegralTypeWord8 -> bounded
+  IntegralTypeWord16 -> bounded
+  IntegralTypeWord32 -> bounded
+  IntegralTypeWord64 -> bounded
+  where
+    number = "number " <> T.unpack (canonicalNumberText s)
+    notAnInteger = unwords [number, "is not an integer"]
+    unbounded :: (FromJSON j) => Either String j
+    unbounded
+      | not (Scientific.isInteger s) = Left notAnInteger
+      | Scientific.base10Exponent s > 1024 =
+          Left $ unwords [number, "has an exponent of", show (Scientific.base10Exponent s) <> ", but it must not be greater than 1024"]
+      | otherwise = case JSON.parse JSON.parseJSON (JSON.Number s) of
+          JSON.Success i -> Right i
+          JSON.Error err -> Left err
+    bounded :: forall j. (Integral j, Bounded j, Show j) => Either String j
+    bounded = first reason (Scientific.toBoundedIntegerOrErrorReason s)
+      where
+        reason = \case
+          NotAnInteger -> notAnInteger
+          AboveUpperBound -> unwords [number, "is bigger than the upper bound", show (maxBound :: j)]
+          BelowLowerBound -> unwords [number, "is smaller than the lower bound", show (minBound :: j)]
 
 -- | Which floating point type a 'NumberTypeIEEE754' number is.
 data FloatingType f where
@@ -861,15 +939,13 @@ floatToScientific f = maybe (Right (Scientific.fromFloatDigits f)) Left (nonFini
 -- | Convert a 'Scientific' read from JSON to the type that a 'ScientificType'
 -- stands for.
 --
--- An integer is converted with aeson's instance for its type, which checks
--- its range, and fails with aeson's message: see 'IntegralType'.
+-- An integer is converted with 'integralTypeFromScientific', which says why
+-- a number isn't of its type.
 --
 -- This is safe for numbers with any exponent.
 scientificTypeFromScientific :: ScientificType n -> Scientific -> Either String n
 scientificTypeFromScientific t s = case t of
-  ScientificTypeIntegral it _ -> withIntegralType it $ case JSON.parse JSON.parseJSON (JSON.Number s) of
-    JSON.Success i -> Right i
-    JSON.Error err -> Left err
+  ScientificTypeIntegral it _ -> integralTypeFromScientific it s
   ScientificTypeScientific _ -> Right s
 
 -- | Convert a 'Scientific' read from JSON to the floating point type that a
@@ -889,20 +965,39 @@ ieee754FromScientific t s =
     -- above the largest 'Float', like @1e39@, can still come out as infinity.
     case either id id (Scientific.toBoundedRealFloat s) of
       f
-        | isInfinite f -> Left $ unwords ["Number", show s, "is outside the range of", floatingTypeName t]
+        | isInfinite f -> Left $ unwords ["number", T.unpack (canonicalNumberText s), "is outside the range of", floatingTypeName t]
         | otherwise -> Right f
 
 -- | Convert a 'Scientific' read from JSON to the type that a 'NumberType'
 -- stands for, and check it against its bounds, and against what it must be
 -- a multiple of.
+--
+-- An error says why, like @number 200 is bigger than the upper bound 127@.
+-- The decoders say which type it is about first: see 'parsingFailed'.
 numberTypeCheck :: NumberType n -> Scientific -> Either String n
 numberTypeCheck t s = case t of
   NumberTypeIsScientific st bounds ->
     withScientificType st $
-      scientificTypeFromScientific st s >>= checkBounds bounds >>= scientificTypeCheckMultiple st
+      scientificTypeFromScientific st s >>= checkNumberBounds bounds >>= scientificTypeCheckMultiple st
   NumberTypeIEEE754 ft _ bounds ->
     withFloatingType ft $
-      ieee754FromScientific ft s >>= checkBounds (unFinite <$> bounds)
+      ieee754FromScientific ft s >>= checkNumberBounds (unFinite <$> bounds)
+  where
+    checkNumberBounds :: (Show a, Ord a) => Bounds a -> a -> Either String a
+    checkNumberBounds bounds n = first (\why -> unwords ["number", show n, why]) (boundsReason bounds n)
+
+-- | The name of the type that a 'NumberType' stands for, like @Int8@, to fail
+-- with when the codec has no 'Label'.
+numberTypeName :: NumberType n -> Text
+numberTypeName = \case
+  NumberTypeIsScientific (ScientificTypeIntegral t _) _ -> T.pack (integralTypeName t)
+  NumberTypeIsScientific (ScientificTypeScientific _) _ -> T.pack "Scientific"
+  NumberTypeIEEE754 t _ _ -> T.pack (floatingTypeName t)
+
+-- | An error about a value of the named type, as aeson writes one:
+-- @parsing Int8 failed, number 200 is bigger than the upper bound 127@.
+parsingFailed :: Text -> String -> String
+parsingFailed name err = "parsing " <> T.unpack name <> " failed, " <> err
 
 -- | Encode a number of the type that a 'NumberType' stands for.
 --
@@ -1106,12 +1201,12 @@ isMultipleOfPowerOfTen e s =
 -- | Check that a number is a multiple of @10 ^ e@, if there is an @e@.
 --
 -- >>> checkMinimumExponent (Just (-12)) (scientific 1 (-13))
--- Left "Number 1.0e-13 is not a multiple of 1.0e-12"
+-- Left "number 1.0e-13 is not a multiple of 1.0e-12"
 checkMinimumExponent :: Maybe Int -> Scientific -> Either String Scientific
 checkMinimumExponent me s = case me of
   Just e
     | not (isMultipleOfPowerOfTen e s) ->
-        Left $ unwords ["Number", show s, "is not a multiple of", show (scientific 1 e)]
+        Left $ unwords ["number", show s, "is not a multiple of", show (scientific 1 e)]
   _ -> Right s
 
 -- | The power of ten that a number must be a multiple of, if it must be one.

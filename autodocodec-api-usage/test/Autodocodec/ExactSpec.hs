@@ -23,6 +23,7 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import Data.GenValidity.UUID ()
 import Data.Int
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map (Map)
@@ -34,6 +35,7 @@ import Data.Set (Set)
 import Data.Text (Text)
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Vector (Vector)
 import qualified Data.Vector as Vector
 import Data.Void (Void)
@@ -75,7 +77,11 @@ spec = do
   -- As aeson parses 1E10000 from text: a literal would be the coefficient
   -- 10 ^ 10000 with an exponent of 0.
   exactCodecErrorSpec @Int "int-error-unsafe" (JSON.Number (scientific 1 10000))
+  exactCodecErrorSpec @Integer "integer-error-unsafe" (JSON.Number (scientific 1 10000))
   exactCodecSpec @Int8
+  exactCodecErrorSpec @Int8 "int8-error-200" (JSON.Number 200)
+  exactCodecErrorSpec @Int8 "int8-error-fraction" (JSON.Number 1.5)
+  exactCodecErrorSpecVia (integralCodecWith IntegralTypeInt (Bounds (Just 2) (Just 4)) Nothing) "int-with-bounds-error-5" (JSON.Number 5)
   exactCodecSpec @Int16
   exactCodecSpec @Int32
   exactCodecSpec @Int64
@@ -86,6 +92,7 @@ spec = do
   exactCodecSpec @Word32
   exactCodecSpec @Word64
   exactCodecSpec @Natural
+  exactCodecErrorSpec @Natural "natural-error-negative" (JSON.Number (-3))
   exactCodecSpec @(Maybe Text)
   exactCodecSpec @(Either Bool Text)
   exactCodecSpec @(Either (Either Bool Scientific) Text)
@@ -99,6 +106,8 @@ spec = do
   exactCodecSpec @(Set Text)
   exactCodecSpec @(Map Text Int)
   exactCodecSpec @Day
+  exactCodecSpec @UUID
+  exactCodecErrorSpec @UUID "uuid-error-not-a-uuid" (JSON.String "x")
   exactCodecSpec @LocalTime
   exactCodecSpec @UTCTime
   exactCodecSpec @TimeOfDay

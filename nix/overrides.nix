@@ -1,6 +1,7 @@
 { lib
 , haskell
 , symlinkJoin
+, fetchFromGitHub
 , ...
 }:
 with lib;
@@ -51,6 +52,18 @@ in
       paths = attrValues self.autodocodecPackages;
       passthru = self.autodocodecPackages;
     };
+
+  # The scientific fork with toBoundedIntegerOrErrorReason, which autodocodec
+  # uses to say why a number doesn't fit in an integer type.  It is pinned
+  # here, rather than as a flake input, so that the overlay gets it too.
+  scientific = self.callCabal2nix "scientific"
+    (fetchFromGitHub {
+      owner = "grcsolutions-au";
+      repo = "scientific";
+      rev = "e916bb90fd76b0ac1fda818528343210e2e10f58";
+      hash = "sha256-WWLADPiyYTkJs5xW1eMjCWH1J5lOJm3BLM2lDJtLUuQ=";
+    })
+    { };
 
   openapi3 =
     if super.openapi3.meta.broken

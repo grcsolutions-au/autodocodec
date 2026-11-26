@@ -8,9 +8,11 @@
 # It is built from the npm tarball, which has the compiled dist/, so that
 # TypeScript isn't needed.  Upstream has no lockfile, so one is vendored here,
 # with the tarball's package.json without its devDependencies, which aren't
-# needed to run it.  To make them again from the tarball's package.json:
+# needed to run it, and with ajv-formats, so that `ajv -c ajv-formats` knows
+# the formats that JSON Schema defines.  To make them again from the
+# tarball's package.json:
 #
-#   jq 'del(.devDependencies)' package.json > p.json && mv p.json package.json
+#   jq 'del(.devDependencies) | .dependencies["ajv-formats"] = "^3.0.1"' package.json > p.json && mv p.json package.json
 #   npm install --package-lock-only --ignore-scripts
 buildNpmPackage rec {
   pname = "ajv-cli";
@@ -26,7 +28,7 @@ buildNpmPackage rec {
     cp ${./package-lock.json} package-lock.json
   '';
 
-  npmDepsHash = "sha256-vIurnk6AHeQL3xBnQXPPBOnGZ5pXDUXhwGmwHgnOt3w=";
+  npmDepsHash = "sha256-ZUT1tN4ws9+qnSJlY1fkoeZOO4beVVX3yGI2Gh029LQ=";
 
   dontNpmBuild = true;
 

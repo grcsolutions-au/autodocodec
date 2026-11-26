@@ -92,6 +92,7 @@ module Autodocodec
     emptyBounds,
     boundedBounds,
     checkBounds,
+    parsingFailed,
 
     -- *** Number types
     NumberType (..),
@@ -107,6 +108,7 @@ module Autodocodec
     effectiveScientificBounds,
     scientificTypeToScientific,
     scientificTypeFromScientific,
+    numberTypeName,
     scientificTypeMinimumExponent,
     NumberTextStyle (..),
     numberText,
@@ -115,6 +117,8 @@ module Autodocodec
     IntegralType (..),
     withIntegralType,
     integralTypeBounds,
+    integralTypeName,
+    integralTypeFromScientific,
     checkMultipleOf,
     FloatingType (..),
     withFloatingType,
@@ -143,6 +147,8 @@ module Autodocodec
     withPlainStringType,
     TimeType (..),
     withTimeType,
+    uuidToText,
+    uuidFromText,
 
     -- *** Key types
     KeyType (..),

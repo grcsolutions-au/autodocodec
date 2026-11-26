@@ -1,0 +1,13 @@
+{
+    "$defs": {
+        "UUID": {
+            "examples": [
+                "00000000-0000-0000-0000-000000000000"
+            ],
+            "format": "uuid",
+            "type": "string"
+        }
+    },
+    "$ref": "#/$defs/UUID",
+    "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

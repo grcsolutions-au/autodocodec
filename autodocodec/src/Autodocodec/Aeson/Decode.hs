@@ -168,6 +168,9 @@ parsePrimitive mname t value = case t of
   PrimitiveTypeTime tt -> withTimeType tt $ case mname of
     Nothing -> parseJSON value
     Just name -> withText (T.unpack (unLabel name)) (const (parseJSON value)) value
+  PrimitiveTypeUUID -> case mname of
+    Nothing -> parseJSON value
+    Just name -> withText (T.unpack (unLabel name)) (const (parseJSON value)) value
   PrimitiveTypeNumber nt -> parseNumber mname nt value
 
 -- | Parse a @number@ value as the type that a 'NumberType' stands for.
@@ -182,19 +185,12 @@ parseNumber mname t value = case value of
           else fail $ unwords [show name, "isn't allowed for this", T.unpack (numberTypeName t)]
   _ -> do
     -- Parsed as a 'Scientific' first, so that @null@ isn't read as
-    -- @NaN@, but failing with the name of its own type.  Then aeson's
-    -- instance for the type checks its range, and only the codec's
-    -- own bounds are left to check.
-    s <- parseScientific (maybe (numberTypeName t) unLabel mname) value
-    either fail pure (numberTypeCheck t s)
-
--- | The name of the type that a 'NumberType' stands for, to fail with when the codec has no name.
-numberTypeName :: NumberType n -> T.Text
-numberTypeName = \case
-  -- The constructor's name without its prefix, like "Int8".
-  NumberTypeIsScientific (ScientificTypeIntegral t _) _ -> T.drop (T.length "IntegralType") (T.pack (show t))
-  NumberTypeIsScientific (ScientificTypeScientific _) _ -> "Scientific"
-  NumberTypeIEEE754 t _ _ -> T.pack (floatingTypeName t)
+    -- @NaN@, but failing with the name of its own type.  Then it is
+    -- converted to the type and checked: see 'numberTypeCheck'.
+    s <- parseScientific typeName value
+    either (fail . parsingFailed typeName) pure (numberTypeCheck t s)
+  where
+    typeName = maybe (numberTypeName t) unLabel mname
 
 -- | Parse a @number@ value as a 'Scientific', with the given name in the error message.
 --

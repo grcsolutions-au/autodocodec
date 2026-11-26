@@ -355,7 +355,12 @@ goPrimitive value mname = \case
     case timeTypeFromText tt text of
       Left err -> exactError $ ExactParseErrorBimapFailure err
       Right t -> pure t
-  PrimitiveTypeNumber nt -> withNamed mname $ goNumber value nt
+  PrimitiveTypeUUID -> do
+    text <- withNamed mname $ goStringText value emptyBounds
+    case uuidFromText text of
+      Left err -> exactError $ ExactParseErrorBimapFailure err
+      Right u -> pure u
+  PrimitiveTypeNumber nt -> withNamed mname $ goNumber (maybe (numberTypeName nt) unLabel mname) value nt
 
 -- | The text of a @string@ value, checked against length bounds.
 goStringText :: JSON.Value -> StringBounds -> ExactParser Text
@@ -365,9 +370,10 @@ goStringText value bounds = case value of
     Right _ -> pure text
   _ -> exactError $ ExactParseErrorTypeMismatch "a string" value
 
--- | Parse a @number@ value as the type that a 'NumberType' stands for.
-goNumber :: JSON.Value -> NumberType n -> ExactParser n
-goNumber value t = case value of
+-- | Parse a @number@ value as the type that a 'NumberType' stands for, with
+-- the name of the type for errors.
+goNumber :: Text -> JSON.Value -> NumberType n -> ExactParser n
+goNumber typeName value t = case value of
   -- A value that isn't finite is a string: see 'numberTypeToJSON'.
   JSON.String name
     | NumberTypeIEEE754 ft o bounds <- t,
@@ -375,16 +381,18 @@ goNumber value t = case value of
         if v `elem` ieee754NonFinite o bounds
           then pure (ieee754FromNonFinite ft v)
           else exactError $ ExactParseErrorNonFiniteNotAllowed v
-  -- aeson's instance for the type checks its range, so only the codec's own
-  -- bounds are left to check.
   JSON.Number s ->
     case numberTypeCheck t s of
-      Left err -> exactError $ case t of
-        -- The codec's bounds are within the range of its type, so a number
-        -- that aeson refuses is outside them too.
-        NumberTypeIsScientific (ScientificTypeIntegral it _) bounds ->
-          ExactParseErrorIntegerOutOfBounds (withIntegralType it toInteger <$> bounds) (integerPart s) err
-        _ -> ExactParseErrorNumberOutOfBounds (numberTypeScientificBounds t) s err
+      Left err ->
+        let message = parsingFailed typeName err
+         in exactError $ case t of
+              NumberTypeIsScientific (ScientificTypeIntegral it _) bounds
+                -- A number that isn't an integer is a value of the wrong type.
+                | not (Scientific.isInteger s) -> ExactParseErrorTypeMismatch expected value
+                -- An integer this big isn't made into an 'Integer', to show it.
+                | Left _ <- checkBounds safeIntegerBounds s -> ExactParseErrorUnsafeNumber safeIntegerBounds s message
+                | otherwise -> ExactParseErrorIntegerOutOfBounds (withIntegralType it toInteger <$> bounds) (truncate s) message
+              _ -> ExactParseErrorNumberOutOfBounds (numberTypeScientificBounds t) s message
       Right n -> pure n
   _ -> exactError $ ExactParseErrorTypeMismatch expected value
   where
@@ -392,12 +400,10 @@ goNumber value t = case value of
       NumberTypeIsScientific (ScientificTypeIntegral {}) _ -> "an integer"
       _ -> "a number"
 
--- | The integer part of a number, for an error: @0@ for a number with an
--- exponent above @1024@, which aeson refuses as an integer rather than build.
-integerPart :: Scientific -> Integer
-integerPart s
-  | Scientific.base10Exponent s > 1024 = 0
-  | otherwise = truncate s
+-- | The integers that are small enough to be made into an 'Integer' to show
+-- in an error: from @-1e1024@ to @1e1024@.
+safeIntegerBounds :: Bounds Scientific
+safeIntegerBounds = Bounds (Just (scientific (-1) 1024)) (Just (scientific 1 1024))
 
 -- | The label of the type check that a codec starts with, if it has one.
 codecLabel :: ValueCodec input output -> Maybe Label

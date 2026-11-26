@@ -89,6 +89,7 @@ toFormVia = flip go
             False -> "false"
         PrimitiveTypeString p _ -> plainStringToText p (coerce a)
         PrimitiveTypeTime tt -> timeTypeToText tt (coerce a)
+        PrimitiveTypeUUID -> uuidToText (coerce a)
         PrimitiveTypeNumber nt -> numberValueText nt (coerce a)
       vc ->
         let value = toJSONVia vc a
@@ -298,6 +299,7 @@ fromFormViaWith FormDecodeSettings {..} = flip go
           _ -> Left $ unwords ["Unknown bool:", show t]
         PrimitiveTypeString p bounds -> coerce . plainStringFromText p <$> checkStringBounds bounds t
         PrimitiveTypeTime tt -> coerce <$> timeTypeFromText tt t
+        PrimitiveTypeUUID -> coerce <$> uuidFromText t
         PrimitiveTypeNumber _ -> viaJSON t vc
       vc -> viaJSON t vc
 

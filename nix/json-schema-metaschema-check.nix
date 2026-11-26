@@ -30,8 +30,12 @@ runCommand "json-schema-metaschema-check"
   cd ${schemas}
   # `rush` only keeps the order stdout, 
   # so we pipe stderr->stdout so the output stays sensible
+  #
+  # `-c ajv-formats` adds the formats that JSON Schema defines, like
+  # `date-time`: in strict mode, an unknown format, like a misspelt one,
+  # fails.
   printf '%s\n' json-schema/*.json json-object-schema/*.json \
     | rush --keep-order --jobs "$NIX_BUILD_CORES" \
-      'ajv compile --spec=draft2020 --strict=true -s {} 2>&1'
+      'ajv compile --spec=draft2020 --strict=true -c ajv-formats -s {} 2>&1'
   touch $out
 ''

@@ -25,6 +25,8 @@
   * `LocalTime` and `TimeOfDay` have no format, because they have no offset,
     which a `date-time` must have.
     Their schemas still have their name and an example.
+* A `UUID` is documented as the `swagger2` library does: a `uuid`, with the
+  nil UUID as its example.
 
 ### Fixed
 

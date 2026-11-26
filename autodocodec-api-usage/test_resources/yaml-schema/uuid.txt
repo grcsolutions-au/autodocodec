@@ -1,0 +1,4 @@
+[36mref: UUID[m
+[36mdef: UUID[m
+# example: [35m00000000-0000-0000-0000-000000000000[m
+[33m<string>[m # [32muuid[m

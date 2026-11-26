@@ -41,6 +41,7 @@ toYamlVia = flip go
         PrimitiveTypeBool -> Yaml.bool (coerce a)
         PrimitiveTypeString p _ -> Yaml.string (plainStringToText p (coerce a))
         PrimitiveTypeTime tt -> Yaml.string (timeTypeToText tt (coerce a))
+        PrimitiveTypeUUID -> Yaml.string (uuidToText (coerce a))
         PrimitiveTypeNumber nt -> yamlNumberOfType nt (coerceToNumber nt a)
       VoidCodec _ -> absurd (coerce a :: Void)
       ArrayOfCodec _ _ _ c -> Yaml.array (map (`go` c) (V.toList (coerce a :: Vector _)))

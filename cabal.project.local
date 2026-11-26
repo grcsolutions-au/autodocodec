@@ -4,6 +4,8 @@ packages:
   ../opt-env-conf/opt-env-conf/opt-env-conf.cabal
   ../path/path/path.cabal
   ../path-io/path-io.cabal
+  -- The scientific fork with toPrimitiveIntegerOrErrorReason.
+  ../scientific/scientific.cabal
 
 -- sydtest's master, which builds against opt-env-conf 0.17's confWith'.
 source-repository-package
@@ -11,3 +13,26 @@ source-repository-package
   location: https://github.com/NorfairKing/sydtest
   tag: f8b054ac5503d55ddcd4bab98998ac1d40086f0c
   subdir: sydtest
+-- The local scientific makes cabal rebuild everything that depends on it from
+-- Hackage, so keep the versions that the Nix dev shell has, as the Nix
+-- checks use.
+constraints:
+  aeson ==2.2.4.1,
+  aeson-pretty ==0.8.10,
+  http2 ==5.3.10,
+  http-date ==0.0.11,
+  http-semantics ==0.3.0,
+  insert-ordered-containers ==0.2.7,
+  iproute ==1.7.15,
+  network ==3.2.8.0,
+  openapi3 ==3.2.4,
+  recv ==0.1.1,
+  servant-multipart ==0.12.1,
+  servant-multipart-api ==0.12.1,
+  simple-sendfile ==0.2.32,
+  swagger2 ==2.8.10,
+  time-manager ==0.2.4,
+  wai ==3.2.4,
+  wai-app-static ==3.1.9.1,
+  wai-logger ==2.5.0,
+  warp ==3.4.9

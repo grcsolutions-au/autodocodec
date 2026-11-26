@@ -27,6 +27,7 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import Data.GenValidity.UUID ()
 import Data.Int
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map (Map)
@@ -43,6 +44,7 @@ import Data.Text (Text)
 import qualified Data.Text as T
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Vector (Vector)
 import Data.Void
 import Data.Word
@@ -105,6 +107,7 @@ spec = do
   openAPISchemaSpec @(Set Text) "set-text"
   openAPISchemaSpec @(Map Text Int) "map-text-int"
   openAPISchemaSpec @Day "day"
+  openAPISchemaSpec @UUID "uuid"
   openAPISchemaSpec @LocalTime "local-time"
   openAPISchemaSpec @UTCTime "utc-time"
   openAPISchemaSpec @TimeOfDay "time-of-day"
@@ -210,6 +213,7 @@ spec = do
     openAPIToSchemaEquivalenceSpec @(Semigroup.Last Text)
     -- Time
     openAPIToSchemaEquivalenceSpec @Day
+    openAPIToSchemaEquivalenceSpec @UUID
     -- openapi3 gives these made-up formats that tools don't recognise:
     -- "yyyy-mm-ddThh:MM:ss" and "hh:MM:ss".  OpenAPI 3.0 only defines the
     -- "date-time" format for times, which always has an offset, and these

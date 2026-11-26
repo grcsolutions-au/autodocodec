@@ -29,6 +29,7 @@ import Data.Set (Set)
 import Data.Text (Text)
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Void
 import Data.Word
 import Numeric.Natural
@@ -74,6 +75,7 @@ spec = do
   nixOptionTypeSpec @(Set Text) "set-text"
   nixOptionTypeSpec @(Map Text Int) "map-text-ind"
   nixOptionTypeSpec @Day "day"
+  nixOptionTypeSpec @UUID "uuid"
   nixOptionTypeSpec @LocalTime "local-time"
   nixOptionTypeSpec @UTCTime "utc-time"
   nixOptionTypeSpec @TimeOfDay "time-of-day"

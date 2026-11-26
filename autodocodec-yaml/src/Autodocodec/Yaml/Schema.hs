@@ -151,6 +151,7 @@ docValueChunks = \case
         PrimitiveTypeBool -> boolChunks
         PrimitiveTypeString _ bounds -> stringBoundsChunks bounds
         PrimitiveTypeTime tt -> timeTypeChunks tt
+        PrimitiveTypeUUID -> [[fore yellow "<string>", " # ", fore green "uuid"]]
         PrimitiveTypeNumber t -> case t of
           NumberTypeIsScientific st bounds ->
             withScientificType st $

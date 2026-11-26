@@ -217,6 +217,7 @@ shapeName = \case
       PrimitiveTypeBool -> "PrimitiveTypeBool"
       PrimitiveTypeString {} -> "PrimitiveTypeString"
       PrimitiveTypeTime {} -> "PrimitiveTypeTime"
+      PrimitiveTypeUUID -> "PrimitiveTypeUUID"
       PrimitiveTypeNumber {} -> "PrimitiveTypeNumber"
     DocArray {} -> "DocArray"
     DocMap {} -> "DocMap"

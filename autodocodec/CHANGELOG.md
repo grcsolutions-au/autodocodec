@@ -112,9 +112,14 @@ The primitive codecs have changed too, which is also a breaking change:
   `Scientific`.  A value of a `NumberTypeIEEE754` number can be `NaN` or an
   infinity, so it can't: see `floatToScientific`.
 
-  The decoders read a number with aeson's instance for its type, which checks
-  the range of the type, and then check the codec's own bounds.  The schemas
-  document an integer with the range of its type as well as its own bounds:
+  The decoders convert a number to its type with
+  `integralTypeFromScientific`, `ieee754FromScientific` or as a `Scientific`,
+  and then check the codec's own bounds.  A bounded integer type is converted
+  with `toBoundedIntegerOrErrorReason` from scientific 0.3.11, which says
+  whether a number isn't an integer, or is bigger or smaller than the range of
+  the type, without building a big `Integer`.  An `Integer` or `Natural` is
+  converted with aeson's instance, after the checks that it would fail.  The
+  schemas document an integer with the range of its type as well as its own bounds:
   see `effectiveScientificBounds` and `numberTypeScientificBounds`.
   * Code that builds one with the constructor should use `integerCodec`,
     `integerWithBoundsCodec`, `integralCodecWith`, `scientificCodec`,
@@ -247,6 +252,13 @@ The primitive codecs have changed too, which is also a breaking change:
   `PrimitiveTypeString`.
 * `TimeType`, the time types of a `PrimitiveTypeTime`, along with
   `withTimeType`, `timeTypeToText` and `timeTypeFromText`.
+* `PrimitiveTypeUUID`, a UUID string, along with `uuidToText` and
+  `uuidFromText`, and a `HasCodec` instance for `UUID` from `uuid-types`: a
+  schema named `UUID`, with the nil UUID as its example, as the openapi3 and
+  swagger2 libraries document it.
+* `integralTypeName`, `integralTypeFromScientific`, `numberTypeName` and
+  `parsingFailed`, which the decoders use to say why a number isn't of its
+  type.
 * `ArrayBounds`, bounds on the number of items in an array, which are checked
   during decoding and documented, along with `checkArrayBounds`.
   It is `Bounds Word`, as `StringBounds` is.
@@ -303,11 +315,12 @@ The primitive codecs have changed too, which is also a breaking change:
   encoded by aeson's instances for the type, instead of `Integer` codecs
   converted with `fromIntegral`.
   They are documented with the same range as before.
-  A number outside the range of the type now fails with aeson's message,
-  like `parsing Int8 failed, value is either floating or will cause over or
-  underflow 200.0`, and a codec without a name fails with the name of its
-  type, like `parsing Int failed, expected Number`, instead of `parsing
-  Scientific failed`.
+  An error about a number says which type it is about, by the codec's
+  `Label`, or else the name of its type, and why, like `parsing Int8 failed,
+  number 200 is bigger than the upper bound 127`, `parsing Int8 failed, number
+  1.5 is not an integer`, or `parsing Int failed, expected Number` instead of
+  `parsing Scientific failed`.  An error about the codec's own bounds says so
+  too, like `parsing Int failed, number 5 is bigger than the upper bound 4`.
 * The `String` and lazy `Text` codecs are now `PrimitiveCodec`s of their own
   `PlainStringType`.
 * `nonEmptyCodec` now has `ArrayBounds` of at least one item, so it documents

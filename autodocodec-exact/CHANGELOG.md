@@ -14,12 +14,11 @@
 * Integers are now checked against the `multipleOf` of their
   `ScientificTypeIntegral`, and `Scientific` numbers against the minimum
   exponent of their `ScientificTypeScientific`.
-* Integers are now read with aeson's instance for their type, which checks
-  its range and refuses an exponent above 1024.  A number it refuses fails
-  with `ExactParseErrorIntegerOutOfBounds` and aeson's message, instead of
-  `ExactParseErrorUnsafeNumber` or `ExactParseErrorTypeMismatch`, so a
-  number like `1.5` is out of bounds rather than not an integer.
-  `ExactParseErrorUnsafeNumber` is no longer used.
+* Integers are converted as the `autodocodec` decoders convert them, and
+  the message of an error about a number says which type it is about and why,
+  like `parsing Int8 failed, number 200 is bigger than the upper bound 127`.
+  A number that isn't an integer is still an `ExactParseErrorTypeMismatch`,
+  and one bigger than `1e1024` an `ExactParseErrorUnsafeNumber`.
 * `Double` and `Float` are parsed as the finite numbers that fit in them:
   a number outside their range fails with `ExactParseErrorNumberOutOfBounds`.
 * A named object doesn't say it is part of a schema referred to by its name,

@@ -25,6 +25,7 @@ import Data.GenValidity.DNonEmpty ()
 import Data.GenValidity.Scientific ()
 import Data.GenValidity.Text ()
 import Data.GenValidity.Time ()
+import Data.GenValidity.UUID ()
 import Data.HashMap.Strict (HashMap)
 import Data.Int
 import Data.List.NonEmpty (NonEmpty)
@@ -37,6 +38,7 @@ import Data.Set (Set)
 import Data.Text (Text)
 import qualified Data.Text.Lazy as LT
 import Data.Time
+import Data.UUID.Types (UUID)
 import Data.Vector (Vector)
 import Data.Void (Void)
 import Data.Word
@@ -70,6 +72,7 @@ spec = do
   aesonCodecErrorSpecVia doubleCodec "double-error-big" "1e400"
   aesonCodecErrorSpecVia doubleCodec "double-error-nan" "\"NaN\""
   aesonCodecErrorSpec @Scientific "scientific-error-string" "\"quux\""
+  aesonCodecErrorSpecVia (scientificWithBoundsCodec (Bounds (Just 2) (Just 4))) "scientific-with-bounds-error-5" "5"
   aesonCodecSpec @JSON.Object
   aesonCodecErrorSpec @JSON.Object "object-error-array" "[5, 6]"
   aesonCodecSpec @JSON.Value
@@ -77,10 +80,14 @@ spec = do
   aesonCodecErrorSpec @Int "int-error-big" "1E10000"
   aesonCodecSpec @Int8
   aesonCodecErrorSpec @Int8 "int8-error-200" "200"
+  aesonCodecErrorSpec @Int8 "int8-error-fraction" "1.5"
+  aesonCodecErrorSpecVia (integralCodecWith IntegralTypeInt (Bounds (Just 2) (Just 4)) Nothing) "int-with-bounds-error-5" "5"
+  aesonCodecErrorSpecVia (integralCodecWith IntegralTypeInt emptyBounds (Just 3)) "int-multiple-of-3-error-4" "4"
   aesonCodecSpec @Int16
   aesonCodecSpec @Int32
   aesonCodecSpec @Int64
   aesonCodecSpec @Integer
+  aesonCodecErrorSpec @Integer "integer-error-big" "1E10000"
   aesonCodecSpec @Word
   aesonCodecErrorSpec @Word "word-error-negative" "-3"
   aesonCodecSpec @Word8
@@ -89,6 +96,7 @@ spec = do
   aesonCodecSpec @Word32
   aesonCodecSpec @Word64
   aesonCodecSpec @Natural
+  aesonCodecErrorSpec @Natural "natural-error-negative" "-3"
   aesonCodecSpec @(Maybe Text)
   aesonCodecErrorSpec @(Maybe Text) "maybe-text-error-object" "{}"
   aesonCodecSpec @(Either Bool Text)
@@ -103,6 +111,8 @@ spec = do
   aesonCodecSpec @(Set Text)
   aesonCodecSpec @(Map Text Int)
   aesonCodecSpec @Day
+  aesonCodecSpec @UUID
+  aesonCodecErrorSpec @UUID "uuid-error-not-a-uuid" "\"x\""
   aesonCodecSpec @LocalTime
   aesonCodecSpec @UTCTime
   aesonCodecSpec @TimeOfDay

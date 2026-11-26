@@ -137,6 +137,7 @@ primitiveToJSON t p = case t of
   PrimitiveTypeBool -> toJSON p
   PrimitiveTypeString s _ -> withPlainStringType s (toJSON p)
   PrimitiveTypeTime tt -> withTimeType tt (toJSON p)
+  PrimitiveTypeUUID -> toJSON p
   PrimitiveTypeNumber nt -> numberTypeToJSON nt p
 
 -- | The encoding of a primitive value: see 'primitiveToJSON'.
@@ -146,4 +147,5 @@ primitiveToEncoding t p = case t of
   PrimitiveTypeBool -> JSON.bool p
   PrimitiveTypeString s _ -> withPlainStringType s (JSON.toEncoding p)
   PrimitiveTypeTime tt -> withTimeType tt (JSON.toEncoding p)
+  PrimitiveTypeUUID -> JSON.toEncoding p
   PrimitiveTypeNumber nt -> numberTypeToEncoding nt p

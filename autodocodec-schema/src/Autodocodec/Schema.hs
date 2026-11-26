@@ -20,6 +20,7 @@ module Autodocodec.Schema
     JSONSchema (..),
     Annotations (..),
     Assertion (..),
+    StringFormat (..),
     MultipleOf,
     multipleOf,
     unMultipleOf,
@@ -137,7 +138,8 @@ data Assertion
     NotSchema !JSONSchema
   | NullSchema
   | BoolSchema
-  | StringSchema !StringBounds
+  | -- | A string, with bounds on its length, and its @format@, if it has one
+    StringSchema !StringBounds !(Maybe StringFormat)
   | -- | An integer, with its bounds and the number it must be a multiple of, if any
     IntegerSchema !(Bounds Integer) !(Maybe MultipleOf)
   | -- | A number, with its bounds and the number it must be a multiple of, if any
@@ -161,6 +163,39 @@ instance Validity Assertion where
           OneOfSchema cs -> declare "there are 2 of more choices" $ length cs >= 2
           _ -> valid
       ]
+
+-- | The @format@ of a string: one that JSON Schema defines, in section 7.3
+-- of its 2020-12 validation vocabulary.
+--
+-- A format is an annotation in 2020-12, unless a validator is told to check
+-- it, so 'validateAccordingTo' doesn't check it.
+data StringFormat
+  = -- | @date@: a full-date of RFC 3339, like @2016-07-22@
+    StringFormatDate
+  | -- | @date-time@: a date-time of RFC 3339, which has an offset from UTC,
+    -- like @2016-07-22T07:40:00+03:00@
+    StringFormatDateTime
+  | -- | @uuid@: a UUID of RFC 4122, like @550e8400-e29b-41d4-a716-446655440000@
+    StringFormatUUID
+  deriving (Show, Eq, Enum, Bounded, Generic)
+
+instance Validity StringFormat
+
+-- | The name of a format, as JSON Schema writes it.
+stringFormatText :: StringFormat -> Text
+stringFormatText = \case
+  StringFormatDate -> "date"
+  StringFormatDateTime -> "date-time"
+  StringFormatUUID -> "uuid"
+
+instance ToJSON StringFormat where
+  toJSON = toJSON . stringFormatText
+
+instance FromJSON StringFormat where
+  parseJSON = JSON.withText "StringFormat" $ \t ->
+    case filter ((== t) . stringFormatText) [minBound .. maxBound] of
+      f : _ -> pure f
+      [] -> fail $ unwords ["Unsupported format:", show t]
 
 -- | The @multipleOf@ of a number: a positive number.
 --
@@ -269,11 +304,10 @@ assertionPairs = \case
   NotSchema s -> ["not" .= s]
   NullSchema -> ["type" .= ("null" :: Text)]
   BoolSchema -> ["type" .= ("boolean" :: Text)]
-  -- The format of a time type isn't output: none of them is written
-  -- down for JSON Schema yet.
-  StringSchema sb ->
+  StringSchema sb mf ->
     catMaybes
       [ Just ("type" .= ("string" :: Text)),
+        ("format" .=) <$> mf,
         ("maxLength" .=) <$> boundsUpper sb,
         ("minLength" .=) <$> boundsLower sb
       ]
@@ -433,8 +467,8 @@ parseAssertion o = do
     Just "null" -> NullSchema <$ only "a null" []
     Just "boolean" -> BoolSchema <$ only "a boolean" []
     Just "string" -> do
-      only "a string" ["minLength", "maxLength"]
-      StringSchema <$> (Bounds <$> o .:? "minLength" <*> o .:? "maxLength")
+      only "a string" ["minLength", "maxLength", "format"]
+      StringSchema <$> (Bounds <$> o .:? "minLength" <*> o .:? "maxLength") <*> o .:? "format"
     Just "integer" -> do
       only "an integer" ["minimum", "maximum", "multipleOf"]
       IntegerSchema <$> (Bounds <$> o .:? "minimum" <*> o .:? "maximum") <*> o .:? "multipleOf"
@@ -552,10 +586,9 @@ docValueJSONSchema = \case
       DocPrimitive pt -> case pt of
         PrimitiveTypeNull -> NullSchema
         PrimitiveTypeBool -> BoolSchema
-        PrimitiveTypeString _ bounds -> StringSchema bounds
-        -- The format of a time isn't output: none of them is written down
-        -- for JSON Schema yet.
-        PrimitiveTypeTime _ -> StringSchema emptyBounds
+        PrimitiveTypeString _ bounds -> StringSchema bounds Nothing
+        PrimitiveTypeTime tt -> StringSchema emptyBounds (jsonSchemaTimeFormat tt)
+        PrimitiveTypeUUID -> StringSchema emptyBounds (Just StringFormatUUID)
         PrimitiveTypeNumber t -> case t of
           NumberTypeIsScientific st bounds -> case st of
             ScientificTypeIntegral it _ ->
@@ -580,6 +613,24 @@ docValueJSONSchema = \case
               DisjointUnion -> OneOfSchema schemas
               PossiblyJointUnion -> AnyOfSchema schemas
   DocReference (SchemaName n) -> bare (RefSchema (DefinitionName n))
+
+-- | The format of a string of the time type that a 'TimeType' stands for, if
+-- JSON Schema defines one.
+--
+-- JSON Schema's time formats are those of RFC 3339, whose times have an
+-- offset from UTC.
+--
+-- * A UTC date and time is a @date-time@: aeson always writes it with a @Z@
+--   offset, and accepts any offset when parsing it.
+-- * A date and time, or a time of day, without an offset has no format: no
+--   format that JSON Schema defines describes it.
+jsonSchemaTimeFormat :: TimeType t -> Maybe StringFormat
+jsonSchemaTimeFormat = \case
+  TimeTypeDay -> Just StringFormatDate
+  TimeTypeZonedTime -> Just StringFormatDateTime
+  TimeTypeUTCTime -> Just StringFormatDateTime
+  TimeTypeLocalTime -> Nothing
+  TimeTypeTimeOfDay -> Nothing
 
 -- | The annotations of docs: the descriptions, one per line, the title and the example.
 docsAnnotations :: Docs JSON.Value -> Annotations
@@ -638,7 +689,8 @@ validateValue value schema = case schemaAssertion schema of
   BoolSchema -> pure $ case value of
     JSON.Bool _ -> True
     _ -> False
-  StringSchema bounds -> pure $ case value of
+  -- The format is an annotation: see 'StringFormat'.
+  StringSchema bounds _ -> pure $ case value of
     JSON.String s -> isRight (checkStringBounds bounds s)
     _ -> False
   IntegerSchema bounds mm -> pure $ case value of

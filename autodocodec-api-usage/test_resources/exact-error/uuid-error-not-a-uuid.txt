@@ -1,0 +1,3 @@
+Parse error:
+for example: "00000000-0000-0000-0000-000000000000"
+failed to parse: Error in $: invalid UUID

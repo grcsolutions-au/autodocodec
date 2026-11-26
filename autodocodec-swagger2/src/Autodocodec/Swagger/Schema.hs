@@ -111,6 +111,8 @@ declareDocumentation Documentation {..} = do
         PrimitiveTypeBool -> declareSchema (Proxy :: Proxy Bool)
         PrimitiveTypeString _ bounds -> stringSchema bounds Nothing
         PrimitiveTypeTime tt -> stringSchema emptyBounds (swaggerTimeFormat tt)
+        -- Swagger 2 leaves formats open, and "uuid" is the one tools use.
+        PrimitiveTypeUUID -> stringSchema emptyBounds (Just "uuid")
         -- Swagger 2 has no 'oneOf', so only the number is documented, without
         -- the values that aren't finite that it may decode: see
         -- 'NumberTypeIEEE754'.  This is stricter than the codec.
